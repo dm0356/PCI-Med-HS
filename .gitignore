@@ -1,4 +1,11 @@
 # Python
+vector_db/
+chunks/
+models/
+一级指南/
+二级指南/
+
+# Python
 venv/
 __pycache__/
 *.pyc
