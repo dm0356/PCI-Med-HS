@@ -1,14 +1,23 @@
 # -*- coding: utf-8 -*-
+"""
+PCI 术后用药管理 RAG —— 检索验证（先不接大模型，看召回质量）
+依赖：FlagEmbedding chromadb（已装）
+用法：python search_test.py
+"""
 from pathlib import Path
 
 BASE = Path(__file__).parent
 DB_DIR = BASE / "vector_db"
 MODEL_DIR = BASE / "models" / "bge-m3"
 
+# 六个预设问题：核心 3 题 + 新增缺口 3 题
 QUERIES = [
     "PCI 术后患者双联抗血小板治疗（DAPT）应该持续多久？",
     "极高危动脉粥样硬化患者 LDL-C 的目标值是多少？",
     "房颤合并 PCI 术后的患者，抗栓方案如何选择？",
+    "冠状动脉生物可吸收支架植入术后，双联抗血小板治疗需要维持多久？",
+    "双联抗血小板治疗期间发生消化道出血，抗血小板药物该如何调整？",
+    "PCI 术后短程双联抗血小板治疗后改为 P2Y12 受体抑制剂单药治疗是否可行？",
 ]
 
 

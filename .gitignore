@@ -19,3 +19,6 @@ dist/
 # 系统
 .DS_Store
 Thumbs.db
+
+# 真实病历（含患者信息），禁止提交到仓库
+backend/samples/真实病历/

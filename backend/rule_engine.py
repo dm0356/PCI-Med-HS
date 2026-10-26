@@ -100,6 +100,53 @@ PCI 术后用药管理 —— 规则引擎 V2（全量 68 条：13 红线 + 55 �
 # ck_ratio             CK 相对正常上限倍数（数值）
 # plt                  血小板（×10^9/L，数值）
 # jaundice / coag_abnormal / brown_urine / plt_drop_over_50pct  黄疸/凝血异常/褐色尿/PLT 降>50%（bool）
+# ---------------------------------------------------------------------
+# 扩展字段（v4 新增，状态型 = 录入时按本实验室判定）：
+# hypertension_grade    高血压分级（'1级'/'2级'/'3级'/'单纯收缩期'）
+# potassium_status      血钾（'高'/'正常'/'低'，状态型）
+# troponin_elevated     肌钙蛋白升高（bool，状态型）
+# alt_ast_status        肝酶（'正常'/'轻度升高'/'重度升高'，状态型）
+# ck_status             心肌酶（'正常'/'中度升高'/'重度升高'，状态型）
+# plt_status            血小板（'正常'/'降低'，状态型）
+# hb_low                血红蛋白降低（bool，状态型）
+# fbg_status            空腹血糖（'高'/'正常'/'低'，状态型）
+# hba1c                 糖化血红蛋白（%，数值型）
+# on_acei_arb           用 ACEI/ARB/ARNI（bool）
+# acei_arb_type         类型（'ACEI'/'ARB'/'ARNI'）
+# on_ccb                用 CCB（bool）
+# ccb_type              类型（'二氢吡啶类'/'非二氢吡啶类'）
+# on_diuretic           用利尿剂（bool）
+# diuretic_type         类型（'呋塞米'/'螺内酯'/'氢氯噻嗪'/'吲达帕胺'）
+# on_beta_blocker       用 β 阻滞剂（bool）
+# beta_blocker_type     类型（美托洛尔/比索洛尔/卡维地洛）
+# edema                 踝部/下肢水肿（bool）
+# bradycardia           静息心动过缓（bool，心率<60）
+# discharge_meds        出院抗血小板药列表（['阿司匹林','替格瑞洛']）
+# on_aspirin            当前用阿司匹林（bool）
+# on_indobufen          当前用吲哚布芬（bool）
+# vessel_count          病变支数（1/2/3）
+# target_vessel         干预血管列表（['左主干','前降支','回旋支','右冠']）
+# wall_abnormality      室壁瘤/室壁运动障碍（bool）
+# planned_surgery       拟行其他手术（文本/日期）
+# dyslipidemia          高脂血症（bool）
+# other_pmh             其他既往史（文本）
+# ---------------------------------------------------------------------
+# 危急值监视字段（v5 新增，仅供 CRITICAL_VALUES 模块报警，不参与 RULES 推理）：
+# potassium             血钾（mmol/L，数值）
+# sodium                血钠（mmol/L，数值）
+# calcium_corrected     校正钙（mmol/L，数值）
+# heart_rate            心率（次/分，数值）
+# qtc                   QTc（ms，数值）
+# qtc_baseline          基线 QTc（ms，数值，判「较基线增>60ms」）
+# hs_ctnt               高敏肌钙蛋白T（ng/mL，数值）
+# chest_pain            胸痛（bool，配合 hs_ctnt 判危急）
+# inr                   INR（数值，华法林者用）
+# on_warfarin           用华法林（bool）
+# fibrinogen            纤维蛋白原（g/L，数值）
+# co2cp                 二氧化碳结合率（mmol/L，数值）
+# baseline_scr          基线肌酐（μmol/L，数值，判 AKI）
+# hb_prev               24h前血红蛋白（g/L，数值，判「24h下降>20」）
+# ---------------------------------------------------------------------
 # =====================================================================
 
 
@@ -108,7 +155,7 @@ def compute_tags(p):
     """计算 TAG-BR（高出血）/ TAG-IR（高缺血）/ TAG-EL（老年≥75）"""
     tags = {"tag_br": False, "tag_ir": False, "tag_el": False}
     age = p.get("age", 0)
-    anemia = (p.get("hb") or 999) < 100
+    anemia = p.get("hb_low")
     bleed_history = p.get("ulcer_bleed_history") or p.get("ich_history")
 
     # 高出血风险：HAS-BLED≥3，或（年龄≥65 且 贫血/CKD/既往出血 任一）
@@ -119,6 +166,7 @@ def compute_tags(p):
 
     # 高缺血风险：ACS入院 / 多支病变 / 既往MI·卒中 / 糖尿病合并CKD
     if (p.get("scenario") == "ACS" or p.get("multivessel")
+            or (p.get("target_vessel") and "左主干" in (p.get("target_vessel") or ()))
             or p.get("prior_mi_stroke") or (p.get("diabetes") and p.get("ckd"))):
         tags["tag_ir"] = True
 
@@ -164,15 +212,79 @@ REDLINES = [
      "cond": lambda x: x.get("ich_history") or x.get("recent_fatal_bleed"),
      "action": "红线：颅内出血史或近期致命性出血，基层不输出抗栓再启动建议，方案由上级专科制定。"},
     {"id": "LB-02", "name": "肝酶重度升高/黄疸",
-     "cond": lambda x: (x.get("alt_ast_ratio", 0) > 3) or x.get("jaundice") or x.get("coag_abnormal"),
-     "action": "红线：ALT/AST>3倍正常上限或伴黄疸/凝血异常，暂停他汀，触发严重肝损伤转诊指征。"},
+     "cond": lambda x: (x.get("alt_ast_status") == "重度升高") or x.get("jaundice") or x.get("coag_abnormal"),
+     "action": "红线：ALT/AST>5倍正常上限或伴黄疸/凝血异常，暂停他汀，触发严重肝损伤转诊指征。"},
     {"id": "LB-04", "name": "肌酶重度升高",
-     "cond": lambda x: (x.get("ck_ratio", 0) > 10) or x.get("brown_urine"),
+     "cond": lambda x: (x.get("ck_status") == "重度升高") or x.get("brown_urine"),
      "action": "红线：CK>10倍正常上限或褐色尿，立即停他汀，触发横纹肌溶解转诊指征。"},
     {"id": "LB-05", "name": "严重血小板减少",
-     "cond": lambda x: (x.get("plt", 999) < 50) or x.get("plt_drop_over_50pct"),
+     "cond": lambda x: (x.get("plt") is not None and x.get("plt") < 50) or x.get("plt_drop_over_50pct")
+                        or (x.get("plt") is None and x.get("plt_status") == "降低"),
      "action": "红线：PLT<50或较基线下降>50%，疑HIT/DIT，停肝素类，触发严重血小板减少转诊指征。"},
 ]
+
+
+# ================= 危急值库（13 项，出现即刻处理，优先级最高） =================
+# 说明：危急值用「数值字段」判读，独立于上方的「状态化」用药规则。
+# 前八类阈值按《分析结果报告输出模板 V1.0》统一；其余为既有扩展监测项。
+# 危急值监视字段（OCR/录入追加，仅供本模块报警，不参与 RULES 推理）：
+#   potassium 血钾(mmol/L) / sodium 血钠(mmol/L) / calcium_corrected 校正钙(mmol/L)
+#   heart_rate 心率(次/分) / qtc QTc(ms) / qtc_baseline 基线QTc(ms)
+#   hs_ctnt 高敏肌钙蛋白T(ng/mL) / chest_pain 胸痛(bool)
+#   inr INR / on_warfarin 用华法林(bool) / fibrinogen 纤维蛋白原(g/L)
+#   co2cp 二氧化碳结合率(mmol/L) / baseline_scr 基线肌酐(μmol/L) / hb_prev 24h前血红蛋白(g/L)
+#   fpg 空腹血糖(mmol/L)
+# 复用现有字段：hb / plt / scr / plt_drop_over_50pct
+CRITICAL_VALUES = [
+    {"id": "CV-01", "name": "血钾危急值",
+     "cond": lambda x: x.get("potassium") is not None and (x["potassium"] <= 2.5 or x["potassium"] >= 6.5),
+     "action": "危急值：血钾 ≤2.5 或 ≥6.5 mmol/L。显著增加心律失常风险；立即复查确认并纠正诱因，处理后 4–6 小时复查。"},
+    {"id": "CV-02", "name": "血钠危急值",
+     "cond": lambda x: x.get("sodium") is not None and (x["sodium"] <= 120 or x["sodium"] >= 160),
+     "action": "危急值：血钠 ≤120 或 ≥160 mmol/L。意识障碍、抽搐风险；立即复查并谨慎纠正，避免纠正过快。"},
+    {"id": "CV-03", "name": "校正钙危急值",
+     "cond": lambda x: x.get("calcium_corrected") is not None and (x["calcium_corrected"] < 1.9 or x["calcium_corrected"] > 2.9),
+     "action": "危急值：校正钙 <1.9 或 >2.9 mmol/L。手足搐搦、意识改变；立即复查并处理。"},
+    {"id": "CV-04", "name": "血红蛋白危急值",
+     "cond": lambda x: (x.get("hb") is not None and x["hb"] < 60)
+                        or (x.get("hb") is not None and x.get("hb_prev") is not None and x["hb_prev"] - x["hb"] > 20),
+     "action": "危急值：血红蛋白 <60 g/L，或 24 h 内下降 >20 g/L。警惕活动性出血；立即评估出血原因与抗栓方案。"},
+    {"id": "CV-05", "name": "血小板危急值",
+     "cond": lambda x: (x.get("plt") is not None and x["plt"] < 30) or x.get("plt_drop_over_50pct"),
+     "action": "危急值：血小板 <30×10⁹/L，或较基线下降 >50%。自发出血风险；立即复查并由专科评估抗栓方案。"},
+    {"id": "CV-06", "name": "肌酐升高(AKI)危急值",
+     "cond": lambda x: (x.get("scr") is not None and x.get("baseline_scr") is not None
+                        and x["scr"] >= 1.5 * x["baseline_scr"]),
+     "action": "危急值：血肌酐较 48–72 h 基线上升 ≥50%。警惕急性肾损伤；立即复核肾功能并评估肾毒性药物。"},
+    {"id": "CV-07", "name": "INR 危急值(华法林者)",
+     "cond": lambda x: x.get("on_warfarin") and x.get("inr") is not None and x["inr"] > 4.5,
+     "action": "危急值：INR >4.5（用华法林者）。出血风险升高；立即复查并由医师调整抗凝方案。"},
+    {"id": "CV-08", "name": "纤维蛋白原危急值",
+     "cond": lambda x: x.get("fibrinogen") is not None and x["fibrinogen"] < 1.0,
+     "action": "危急值：纤维蛋白原 <1.0 g/L。出血倾向；立即复查并评估处理。"},
+    {"id": "CV-09", "name": "QTc 危急值",
+     "cond": lambda x: (x.get("qtc") is not None and x["qtc"] > 500)
+                        or (x.get("qtc") is not None and x.get("qtc_baseline") is not None and x["qtc"] - x["qtc_baseline"] > 60),
+     "action": "危急值：QTc >500 ms，或较基线增加 >60 ms。尖端扭转型室速风险；立即复核心电图并评估 QT 延长药物。"},
+    {"id": "CV-10", "name": "心率危急值",
+     "cond": lambda x: x.get("heart_rate") is not None and (x["heart_rate"] < 40 or x["heart_rate"] > 130),
+     "action": "危急值：心率 <40 或 >130 次/分。严重传导阻滞或快速心律失常风险；立即复查心电图和电解质。"},
+    {"id": "CV-11", "name": "hs-cTnT+胸痛危急值",
+     "cond": lambda x: x.get("chest_pain") and x.get("hs_ctnt") is not None and x["hs_ctnt"] > 0.07,
+     "action": "危急值：hs-cTnT >0.07 ng/mL 且伴胸痛。警惕急性心肌损伤；立即转诊评估。"},
+    {"id": "CV-12", "name": "二氧化碳结合率危急值",
+     "cond": lambda x: x.get("co2cp") is not None and x["co2cp"] <= 10,
+     "action": "危急值：二氧化碳结合率 ≤10 mmol/L。警惕严重代谢性酸中毒；立即复查并评估病因。"},
+    {"id": "CV-13", "name": "血糖危急值",
+     "cond": lambda x: x.get("fpg") is not None and (x["fpg"] <= 2.8 or x["fpg"] >= 22.2),
+     "action": "危急值：空腹血糖 ≤2.8 或 ≥22.2 mmol/L。警惕严重低血糖或高血糖急症；立即复查血糖并处理。"},
+]
+
+
+def check_critical(p):
+    """危急值检查：返回命中列表 [{id, name, action}]，优先于一切用药建议。"""
+    return [{"id": c["id"], "name": c["name"], "action": c["action"]}
+            for c in CRITICAL_VALUES if c["cond"](p)]
 
 
 # ================= 常规规则表（55 条，覆盖 v3.2 全部 14 域） =================
@@ -321,7 +433,7 @@ RULES += [
      "cond": lambda x: x.get("on_amiodarone"),
      "action": "长期用胺碘酮，每 6 个月查甲功（TSH±T4）；心悸/消瘦/畏寒随时提前复查。"},
     {"id": "CM-12", "domain": "合并症", "level": "常规", "source": "CN-07",
-     "cond": lambda x: (x.get("hb") is not None and x.get("hb") < 100) and (x.get("post_pci") or x.get("on_antiplatelet")),
+     "cond": lambda x: x.get("hb_low") and (x.get("post_pci") or x.get("on_antiplatelet")),
      "action": "基线 Hb<100 g/L 且仍需抗栓，强化监测：1 个月查血常规+粪隐血；纠正病因后复评。"},
 ]
 
@@ -408,13 +520,68 @@ RULES += [
 # ---------- 域14：ADR 实验室判读（LB，2 条常规；LB-02/04/05 在红线库） ----------
 RULES += [
     {"id": "LB-01", "domain": "ADR判读", "level": "常规", "source": "CN-04/CN-06",
-     "cond": lambda x: 1 <= (x.get("alt_ast_ratio") or 0) < 3,
+     "cond": lambda x: x.get("alt_ast_status") == "轻度升高",
      "action": "ALT/AST ≥1× 且 <3× 正常上限、无症状，他汀继续原剂量，4 周复查肝功能；无需停药/转诊。"},
     {"id": "LB-03", "domain": "ADR判读", "level": "审核级", "source": "CN-04",
-     "cond": lambda x: 4 <= (x.get("ck_ratio") or 0) <= 10,
+     "cond": lambda x: x.get("ck_status") == "中度升高",
      "action": "CK 4~10× 正常上限且无症状，暂停他汀；复查 CK；评估症状后再启动。"},
 ]
 
+
+# ---------- 域15：降压药不良反应关联（HT，5 条） ----------
+def _ht03(x):
+    return x.get("on_acei_arb") and x.get("acei_arb_type") == "ACEI" and x.get("dry_cough")
+
+RULES += [
+    {"id": "HT-01", "domain": "降压药ADR", "level": "审核级", "source": "CN-06/说明书",
+     "cond": lambda x: x.get("potassium_status") == "高",
+     "action": "血钾升高（高钾血症）：建议立即复查血钾+心电图；若在用 ACEI/ARB/螺内酯，考虑药物相关并减量/停药。"},
+    {"id": "HT-02", "domain": "降压药ADR", "level": "常规", "source": "CN-06/说明书",
+     "cond": lambda x: x.get("potassium_status") == "低",
+     "action": "血钾降低（低钾血症）：建议补钾并复查电解质；若在用袢利尿剂/噻嗪类，考虑药物相关。"},
+    {"id": "HT-03", "domain": "降压药ADR", "level": "常规", "source": "CN-06",
+     "cond": _ht03,
+     "action": "干咳且在用 ACEI，考虑 ACEI 相关不良反应，建议更换为 ARB。"},
+    {"id": "HT-04", "domain": "降压药ADR", "level": "常规", "source": "说明书",
+     "cond": lambda x: x.get("on_ccb") and x.get("ccb_type") == "二氢吡啶类" and x.get("edema"),
+     "action": "踝部/下肢水肿且在用二氢吡啶类 CCB，考虑 CCB 相关，可评估减量或联合 ACEI/ARB。"},
+    {"id": "HT-05", "domain": "降压药ADR", "level": "审核级", "source": "说明书",
+     "cond": lambda x: x.get("on_beta_blocker") and x.get("bradycardia"),
+     "action": "静息心动过缓且在用 β 阻滞剂，警惕 β 阻滞剂相关（剂量过大/传导阻滞），建议评估减量并复查心电图。"},
+]
+
+# ---------- 域16：用药变化预警（MC，1 条） ----------
+def _mc01(x):
+    dc = set(x.get("discharge_meds") or [])
+    p2y12 = {"氯吡格雷", "替格瑞洛"}
+    was_dapt = len(dc & (p2y12 | {"阿司匹林", "吲哚布芬"})) >= 2
+    cur = sum([bool(x.get("on_aspirin")), bool(x.get("on_clopidogrel")),
+               bool(x.get("on_ticagrelor")), bool(x.get("on_indobufen"))])
+    now_single = cur == 1
+    months = x.get("post_pci_months", 0)
+    not_expired = months < (6 if x.get("scenario") == "CCS" else 12)
+    return was_dapt and now_single and not_expired
+
+RULES += [
+    {"id": "MC-01", "domain": "用药变化", "level": "审核级", "source": "CN-01/CN-07",
+     "cond": _mc01,
+     "action": "检测到抗血小板由出院 DAPT 降级为单药且术后未满疗程（<12 个月，CCS<6 个月）："
+               "若为擅自停药，请立即恢复原方案并联系上级；若为医嘱调整，请确认疗程依据；"
+               "若同时存在出血征象或红旗症状，系统将另行提示转诊/处理（见对应红线与出血规则）。"},
+]
+
+# ---------- 域17：新增实验室判读（LB 追加，3 条，状态型） ----------
+RULES += [
+    {"id": "LB-06", "domain": "ADR判读", "level": "审核级", "source": "心内/EN-01",
+     "cond": lambda x: bool(x.get("troponin_elevated")),
+     "action": "肌钙蛋白升高：提示心肌损伤/再梗死可能，建议复查肌钙蛋白+心电图，评估是否 ACS 再发（结合近期 PCI 基线判断）。"},
+    {"id": "LB-07", "domain": "ADR判读", "level": "常规", "source": "CN-08",
+     "cond": lambda x: x.get("fbg_status") == "高" or (x.get("hba1c") is not None and x.get("hba1c") >= 6.5),
+     "action": "血糖未达标（空腹血糖升高或 HbA1c ≥6.5%）：提示糖尿病管理需优化，结合 CM-04 优选 SGLT2i/GLP-1RA。"},
+    {"id": "LB-08", "domain": "ADR判读", "level": "审核级", "source": "CN-08",
+     "cond": lambda x: x.get("fbg_status") == "低",
+     "action": "低血糖（空腹血糖降低）：警惕（尤其磺脲/胰岛素时），立即纠正并评估诱因，低血糖可诱发心肌缺血。"},
+]
 
 # ================= 匹配引擎 =================
 def resolve_conflicts(hit_ids):
@@ -428,9 +595,10 @@ def match(patient):
     tags = compute_tags(patient)
     ctx = {**patient, **tags}  # 合并：患者字段 + 人群标签
 
+    criticals = check_critical(patient)  # 危急值检查（最高优先级，独立于用药规则）
     hit_red = [r for r in REDLINES if r["cond"](ctx)]
-    # 红线命中时，不输出常规建议（红线库 > 一切生成建议）
-    hit_rules = [] if hit_red else [r for r in RULES if r["cond"](ctx)]
+    # 危急值 / 红线命中时，不输出常规建议（危急值、红线库 > 一切生成建议）
+    hit_rules = [] if (criticals or hit_red) else [r for r in RULES if r["cond"](ctx)]
 
     if hit_rules:
         ids = resolve_conflicts({r["id"] for r in hit_rules})
@@ -438,8 +606,9 @@ def match(patient):
 
     return {
         "tags": tags,
+        "critical": criticals,
         "redlines": [{"id": r["id"], "name": r["name"], "action": r["action"]} for r in hit_red],
-        "advices": [{"id": r["id"], "source": r["source"], "level": r["level"],
+        "advices": [{"id": r["id"], "domain": r["domain"], "source": r["source"], "level": r["level"],
                      "action": r["action"]} for r in hit_rules],
     }
 

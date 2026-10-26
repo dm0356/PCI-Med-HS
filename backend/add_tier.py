@@ -19,17 +19,25 @@ TIER_MAP = {
     "一级指南/2023 ESC Guidelines for the management of acute coronary syndromes.pdf": 2,
     "一级指南/2024 ESC Guidelines for the management of chronic coronary syndromes.pdf": 2,
     "一级指南/virani-et-al-2023-2023-aha-acc-accp-aspc-nla-pcna-guideline-for-the-management-of-patients-with-chronic-coronary.pdf": 2,
+    "一级指南/2021 ACC AHA SCAI 冠脉血运重建指南.pdf": 2,
     "二级指南/2019 ESC EAS Guidelines for the management of dyslipidaemias.pdf": 2,
-    "一级指南/心房颤动诊断和治疗指南.pdf": 3,
+    "一级指南/心房颤动诊断和治疗中国指南.pdf": 3,
     "二级指南/中国心力衰竭诊断和治疗指南2024.pdf": 3,
     "二级指南/中国心脏康复与二级预防指南2018精要.pdf": 3,
     "二级指南/中国糖尿病防治指南（2024版）.pdf": 3,
-    "二级指南/中国高血压临床实践指南.pdf": 3,
+    "二级指南/冠状动脉生物可吸收支架临床应用中国专家共识.pdf": 3,
+    "二级指南/冠心病合并心房颤动患者抗栓管理中国专家共识.pdf": 3,
+    "二级指南/口服抗栓药物相关消化道损伤防治专家共识.pdf": 3,
     "二级指南/全面管理血脂相关心血管风险专家共识（2025）.pdf": 3,
     "二级指南/冠心病双联抗血小板治疗中国专家共识.pdf": 3,
     "二级指南/应用β肾上腺素能受体阻滞剂规范治疗冠心病的中国专家共识.pdf": 3,
     "二级指南/泛血管疾病抗栓治疗中国专家共识（2024版）.pdf": 3,
     "二级指南/稳定性冠心病基层合理用药指南.pdf": 3,
+    "二级指南/血管紧张素受体-脑啡肽酶抑制剂在心力衰竭患者中应用中国专家共识.pdf": 3,
+    "二级指南/超高危动脉粥样硬化性心血管疾病患者血脂管理中国专家共识.pdf": 3,
+    "二级指南/2022 AHA ACC HFSA 心力衰竭管理指南.pdf": 3,
+    "二级指南/中国高血压防治指南（2024年修订版）.pdf": 3,
+    "二级指南/2024 ESC 心房颤动管理指南.pdf": 3,
 }
 
 
@@ -67,7 +75,7 @@ def main():
         for u in sorted(set(unmatched)):
             print("  ", u)
     else:
-        print("\nOK 18 份指南全部精确匹配，无遗漏。")
+        print("\nOK 所有指南全部精确匹配，无遗漏。")
 
 
 if __name__ == "__main__":
