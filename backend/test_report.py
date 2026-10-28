@@ -179,9 +179,9 @@ class ReportBuilderTest(unittest.TestCase):
         patient = base_patient()
         patient.update({"post_pci_months": 8, "red_flag": True, "chest_pain": True, "self_stop_days": 3})
         patient["report_context"].update({
-            "symptoms": [{"key": "sym_chest", "label": "胸痛"}],
+            "symptoms": [{"key": "sym_chest", "label": "持续胸痛", "severity": "red", "bleeding": False}],
             "bleeding_events": [],
-            "adherence_drugs": ["抗血小板药"],
+            "adherence_events": [{"drug": "阿司匹林", "days": 3}],
             "adrs": [],
         })
         report = report_for(patient)
@@ -199,6 +199,34 @@ class ReportBuilderTest(unittest.TestCase):
         report = report_for(base_patient())
         self.assertIn("未报告红旗症状", report["symptom_behavior"]["confirmation"])
         self.assertEqual(report["symptom_behavior"]["symptoms"], [])
+
+    def test_green_and_yellow_symptoms_have_distinct_triage(self):
+        green = base_patient()
+        green["report_context"]["symptoms"] = [{"key": "sym_reflux", "label": "反酸恶心", "severity": "green", "bleeding": False}]
+        green_report = report_for(green)
+        item = next(x for x in green_report["symptom_behavior"]["symptoms"] if x["id"] == "TRIAGE-sym_reflux")
+        self.assertEqual(item["priority"], 3)
+        self.assertEqual(item["severity"], "normal")
+        self.assertEqual(green_report["followup"]["referral"], [])
+
+        yellow = base_patient()
+        yellow["report_context"]["symptoms"] = [{"key": "sym_dyspnea", "label": "胸闷气短加重", "severity": "yellow", "bleeding": False}]
+        yellow_report = report_for(yellow)
+        item = next(x for x in yellow_report["symptom_behavior"]["symptoms"] if x["id"] == "TRIAGE-sym_dyspnea")
+        self.assertEqual(item["priority"], 2)
+        self.assertIn("尽快转诊", item["conclusion"])
+
+    def test_medication_frequency_is_shown(self):
+        patient = base_patient()
+        patient.update({"post_pci_months": 3, "on_dapt": True})
+        patient["report_context"]["medications"] = [
+            {"name": "阿司匹林", "category": "抗血小板药物", "now": 100, "nowFrequency": "qd"},
+            {"name": "替格瑞洛", "category": "抗血小板药物", "now": 90, "nowFrequency": "bid"},
+        ]
+        report = report_for(patient)
+        evidence = next(x for x in report["medication_gap"]["items"] if x["id"] == "AP-CHECK")["evidence"]
+        self.assertIn("阿司匹林 100 mg qd", evidence)
+        self.assertIn("替格瑞洛 90 mg bid", evidence)
 
     def test_reference_list_contains_only_used_sources(self):
         patient = base_patient()

@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from rule_engine import match
 from report_builder import DISCLAIMER, build_report
+from patient_normalize import normalize_patient
 from rag import stream_answer, clean_src
 from ocr import ocr_from_base64
 from ocr_map import map_items
@@ -45,10 +46,12 @@ def health():
 
 @app.post("/api/analyze")
 def analyze(payload: dict = Body(...)):
-    """返回原规则结果，并附加 report_builder 生成的八部分结构化报告。"""
-    result = match(payload)
+    """先统一推导后台字段，再运行规则并生成结构化报告。"""
+    patient = normalize_patient(payload)
+    result = match(patient)
     result["disclaimer"] = DISCLAIMER
-    result["report"] = build_report(payload, result)
+    result["normalized_patient"] = patient
+    result["report"] = build_report(patient, result)
     return result
 
 

@@ -420,3 +420,25 @@ body { margin: 0; background: var(--bg); font-family: -apple-system, "PingFang S
   .report-item { box-shadow: none; }
 }
 
+.dose-pair { display: flex; flex-direction: column; gap: 7px; padding: 8px 0; }
+.freq-select { width: 92px; }
+.exam-pair { display: flex; align-items: center; gap: 6px; }
+.custom-med-list, .dynamic-list { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; }
+.custom-med-row { width: 100%; padding: 12px 0; border-top: 1px dashed var(--border); }
+.custom-med-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
+.custom-med-row > .ctrl-text { margin-bottom: 8px; }
+.adherence-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.date-elapsed { color: var(--primary); font-size: 12.5px; }
+.symptom-block { padding: 12px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px; }
+.symptom-red { border-left-color: var(--danger); background: #fffafa; }
+.symptom-red .symptom-title { color: var(--danger); }
+.symptom-yellow { border-left-color: var(--warning); background: #fffdf7; }
+.symptom-yellow .symptom-title { color: #b45309; }
+.symptom-green { border-left-color: var(--success); background: #f9fefa; }
+.symptom-green .symptom-title { color: #15803d; }
+@media (max-width: 640px) {
+  .dose-pair, .dose-group, .adherence-row { align-items: stretch; }
+  .dose-group { display: grid; grid-template-columns: 46px 1fr 32px 92px; }
+  .custom-med-row .ctrl-text, .adherence-row .ctrl-text { width: 100%; }
+}
+

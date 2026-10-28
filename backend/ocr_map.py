@@ -27,7 +27,7 @@ import unicodedata
 CARD_ORDER = [
     "血常规", "尿常规", "肝功能", "肾功能", "凝血功能",
     "心肌酶谱", "肌钙蛋白", "电解质", "血脂",
-    "空腹血糖和糖化", "超声心动图", "危急值数值",
+    "空腹血糖和糖化血红蛋白", "B型前脑尿钠肽", "十二导联心电图", "超声心动图", "补充数值",
 ]
 
 # 字段字典。aliases 用化验单上常见的项目名；exclude 用来挡掉同名前缀的干扰项。
@@ -37,7 +37,7 @@ SPECS = [
     {
         # 原始数值：进「危急值数值」卡，同时派生 hb_low 供人群标签/用药规则使用
         "field": "hb", "label": "血红蛋白 Hb", "kind": "number", "unit": "g/L",
-        "card": "危急值数值",
+        "card": "血常规",
         "aliases": ["血红蛋白", "血红蛋白浓度", "hgb", "hb"],
         "exclude": ["糖化", "尿", "胎儿", "血红蛋白a1c"],
         "expect_units": ["g/l"], "min": 10.0, "max": 250.0,
@@ -55,7 +55,7 @@ SPECS = [
     {
         # 原始数值进「危急值数值」卡，同时派生 plt_status
         "field": "plt", "label": "血小板 PLT", "kind": "number", "unit": "×10^9/L",
-        "card": "危急值数值",
+        "card": "血常规",
         "aliases": ["血小板计数", "血小板", "plt"],
         "exclude": ["压积", "体积", "分布", "抗体", "聚集", "相关", "比积"],
         "expect_units": ["109/l", "10e9/l"], "min": 1.0, "max": 2000.0,
@@ -70,6 +70,11 @@ SPECS = [
         "aliases": ["血小板计数", "血小板", "plt"],
         "exclude": ["压积", "体积", "分布", "抗体", "聚集", "相关", "比积"],
     },
+    {
+        "field": "wbc", "label": "白细胞 WBC", "kind": "number", "unit": "×10^9/L",
+        "card": "血常规", "aliases": ["白细胞计数", "白细胞", "wbc"], "exclude": ["尿"],
+        "expect_units": ["109/l", "10e9/l"], "min": 0.1, "max": 500.0,
+    },
     # ---------------- 尿常规 ----------------
     {
         "field": "brown_urine", "label": "潜血 / 褐色尿", "kind": "bool", "unit": "",
@@ -79,21 +84,32 @@ SPECS = [
     },
     # ---------------- 肝功能 ----------------
     {
+        "field": "alt", "label": "ALT", "kind": "number", "unit": "U/L", "card": "肝功能",
+        "aliases": ["谷丙转氨酶", "丙氨酸氨基转移酶", "alt"], "exclude": [],
+        "expect_units": ["u/l"], "min": 0.0, "max": 10000.0,
+        "derive": [{"field": "alt_ast_status", "values": {"high": "轻度升高", "normal": "正常", "low": "正常"}}],
+    },
+    {
+        "field": "ast", "label": "AST", "kind": "number", "unit": "U/L", "card": "肝功能",
+        "aliases": ["谷草转氨酶", "天门冬氨酸氨基转移酶", "ast"], "exclude": [],
+        "expect_units": ["u/l"], "min": 0.0, "max": 10000.0,
+        "derive": [{"field": "alt_ast_status", "values": {"high": "轻度升高", "normal": "正常", "low": "正常"}}],
+    },
+    {
         "field": "alt_ast_status", "label": "ALT/AST", "kind": "status", "unit": "U/L",
         "card": "肝功能",
-        "aliases": [
-            "谷丙转氨酶", "丙氨酸氨基转移酶", "alt",
-            "谷草转氨酶", "天门冬氨酸氨基转移酶", "ast",
-        ],
+        "aliases": ["谷丙转氨酶", "丙氨酸氨基转移酶", "alt", "谷草转氨酶", "天门冬氨酸氨基转移酶", "ast"],
         "exclude": [],
     },
     {
-        # 胆红素不单独成字段，只用于提示医生核对「黄疸」
-        "field": "jaundice_hint", "label": "总胆红素（提示黄疸）", "kind": "status", "unit": "μmol/L",
-        "card": "肝功能",
-        "aliases": ["总胆红素", "胆红素", "tbil", "stb"],
-        "exclude": ["直接", "间接", "尿"],
-        "hint_only": True,
+        "field": "bilirubin", "label": "总胆红素", "kind": "number", "unit": "μmol/L",
+        "card": "肝功能", "aliases": ["总胆红素", "胆红素", "tbil", "stb"],
+        "exclude": ["直接", "间接", "尿"], "expect_units": ["umol/l"], "min": 0.0, "max": 1000.0,
+    },
+    {
+        "field": "albumin", "label": "白蛋白", "kind": "number", "unit": "g/L",
+        "card": "肝功能", "aliases": ["白蛋白", "血清白蛋白", "alb"],
+        "exclude": ["尿"], "expect_units": ["g/l"], "min": 1.0, "max": 100.0,
     },
     # ---------------- 肾功能 ----------------
     {
@@ -143,6 +159,32 @@ SPECS = [
         ],
     },
     {
+        "field": "pt", "label": "凝血酶原时间 PT", "kind": "number", "unit": "s", "card": "凝血功能",
+        "aliases": ["凝血酶原时间", "pt"], "exclude": ["活动度", "比值", "inr"],
+        "expect_units": ["s", "秒"], "min": 1.0, "max": 300.0,
+        "derive": [{"field": "coag_abnormal", "kind": "bool",
+                    "values": {"high": True, "normal": False, "low": False}}],
+    },
+    {
+        "field": "aptt", "label": "活化部分凝血活酶时间 APTT", "kind": "number", "unit": "s", "card": "凝血功能",
+        "aliases": ["活化部分凝血活酶时间", "活化部分凝血酶时间", "aptt"], "exclude": ["比值"],
+        "expect_units": ["s", "秒"], "min": 1.0, "max": 300.0,
+        "derive": [{"field": "coag_abnormal", "kind": "bool",
+                    "values": {"high": True, "normal": False, "low": False}}],
+    },
+    {
+        "field": "tt", "label": "凝血酶时间 TT", "kind": "number", "unit": "s", "card": "凝血功能",
+        "aliases": ["凝血酶时间", "tt"], "exclude": ["比值", "aptt"],
+        "expect_units": ["s", "秒"], "min": 1.0, "max": 300.0,
+        "derive": [{"field": "coag_abnormal", "kind": "bool",
+                    "values": {"high": True, "normal": False, "low": False}}],
+    },
+    {
+        "field": "d_dimer", "label": "D-二聚体", "kind": "number", "unit": "mg/L", "card": "凝血功能",
+        "aliases": ["d-二聚体", "d二聚体", "ddimer", "d-dimer"], "exclude": [],
+        "expect_units": ["mg/l"], "min": 0.0, "max": 1000.0,
+    },
+    {
         "field": "coag_abnormal", "label": "凝血功能异常", "kind": "bool", "unit": "",
         "card": "凝血功能",
         "aliases": [
@@ -154,12 +196,29 @@ SPECS = [
     },
     # ---------------- 心肌酶谱 ----------------
     {
+        "field": "ck_mb", "label": "CK-MB", "kind": "number", "unit": "U/L", "card": "心肌酶谱",
+        "aliases": ["肌酸激酶同工酶", "ck-mb", "ckmb"], "exclude": [],
+        "expect_units": ["u/l"], "min": 0.0, "max": 10000.0,
+    },
+    {
         "field": "ck_status", "label": "CK", "kind": "status", "unit": "U/L",
-        "card": "心肌酶谱",
-        "aliases": ["肌酸激酶", "磷酸肌酸激酶", "ck"],
+        "card": "心肌酶谱", "aliases": ["肌酸激酶", "磷酸肌酸激酶", "ck"],
         "exclude": ["同工酶", "mb", "ckmb", "ck-mb"],
     },
     # ---------------- 肌钙蛋白 ----------------
+    {
+        "field": "troponin_value", "label": "肌钙蛋白", "kind": "number", "unit": "ng/mL", "card": "肌钙蛋白",
+        "aliases": ["肌钙蛋白", "ctni", "ctnt", "tni", "tnt"], "exclude": [],
+        "expect_units": ["ng/ml"], "min": 0.0, "max": 1000.0,
+        "derive": [
+            {"field": "troponin_elevated", "values": {"high": True, "normal": False, "low": False}},
+            {"field": "troponin_reference_known", "values": {"high": True, "normal": True, "low": True}},
+        ],
+    },
+    {
+        "field": "troponin_reference_known", "label": "肌钙蛋白参考范围已提供", "kind": "bool", "unit": "",
+        "card": "肌钙蛋白", "aliases": [], "exclude": [],
+    },
     {
         # 只认「高敏/超敏 T」的定量结果，单位必须 ng/mL；普通 cTnI/T 仍只走下面的开关
         "field": "hs_ctnt", "label": "高敏肌钙蛋白 T hs-cTnT", "kind": "number", "unit": "ng/mL",
@@ -170,6 +229,7 @@ SPECS = [
         "derive": [
             {"field": "troponin_elevated", "kind": "bool",
              "values": {"high": True, "normal": False, "low": False}},
+            {"field": "troponin_reference_known", "values": {"high": True, "normal": True, "low": True}},
         ],
     },
     {
@@ -224,17 +284,30 @@ SPECS = [
     },
     # ---------------- 血糖 / 糖化 ----------------
     {
+        "field": "fpg", "label": "空腹血糖", "kind": "number", "unit": "mmol/L",
+        "card": "空腹血糖和糖化血红蛋白",
+        "aliases": ["空腹血糖", "血糖", "fpg", "glu", "葡萄糖"],
+        "exclude": ["餐后", "随机", "糖化", "尿", "脱氢酶", "耐量"],
+        "expect_units": ["mmol/l"], "min": 0.1, "max": 100.0,
+        "derive": [{"field": "fbg_status", "values": {"high": "高", "normal": "正常", "low": "低"}}],
+    },
+    {
         "field": "fbg_status", "label": "空腹血糖", "kind": "status", "unit": "mmol/L",
-        "card": "空腹血糖和糖化",
+        "card": "空腹血糖和糖化血红蛋白",
         "aliases": ["空腹血糖", "血糖", "fpg", "glu", "葡萄糖"],
         "exclude": ["餐后", "随机", "糖化", "尿", "脱氢酶", "耐量"],
     },
     {
         "field": "hba1c", "label": "糖化血红蛋白", "kind": "number", "unit": "%",
-        "card": "空腹血糖和糖化",
+        "card": "空腹血糖和糖化血红蛋白",
         "aliases": ["糖化血红蛋白", "糖化hb", "hba1c", "ghb", "glycatedhemoglobin"],
         "exclude": [],
         "expect_units": ["%"], "min": 2.0, "max": 25.0,
+    },
+    {
+        "field": "bnp", "label": "B型前脑尿钠肽", "kind": "number", "unit": "pg/mL", "card": "B型前脑尿钠肽",
+        "aliases": ["b型前脑尿钠肽", "脑钠肽", "b型利钠肽", "bnp", "nt-probnp", "ntprobnp"],
+        "exclude": [], "expect_units": ["pg/ml"], "min": 0.0, "max": 100000.0,
     },
     # ---------------- 心电图 ----------------
     {
@@ -244,6 +317,14 @@ SPECS = [
         "aliases": ["心率", "心室率", "heartrate", "hr"],
         "exclude": ["变异性", "间期"],
         "expect_units": ["次/分", "bpm", "次/min"], "min": 20.0, "max": 300.0,
+    },
+    {
+        "field": "pr_interval", "label": "PR 间期", "kind": "number", "unit": "ms", "card": "十二导联心电图",
+        "aliases": ["pr间期", "pr interval"], "exclude": [], "expect_units": ["ms"], "min": 40.0, "max": 800.0,
+    },
+    {
+        "field": "qrs_duration", "label": "QRS 波时限", "kind": "number", "unit": "ms", "card": "十二导联心电图",
+        "aliases": ["qrs波时限", "qrs时限", "qrs波", "qrs duration"], "exclude": [], "expect_units": ["ms"], "min": 30.0, "max": 500.0,
     },
     {
         # QT/QTc 同时出现时（380/420）取最后一个数，避免把 QT 当 QTc
@@ -286,7 +367,7 @@ STATUS_RANK = {
 FIELD_CAUTION = {
     "baseline_ldl": "请确认这是降脂治疗前 / 入院时的基线 LDL-C，而不是本次随访值。",
     "plt_status": "「PLT 较基线下降>50%」需与基线对比，单张化验单无法判断，请人工核对。",
-    "coag_abnormal": "仅依据 PT / APTT / INR 是否升高、纤维蛋白原是否降低判定。",
+    "coag_abnormal": "仅依据 PT / APTT / TT / INR 是否升高、纤维蛋白原是否降低判定。",
 }
 
 # 只写进该字段备注、不升级为全局 warning 的提示

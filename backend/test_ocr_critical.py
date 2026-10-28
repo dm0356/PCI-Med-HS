@@ -97,10 +97,30 @@ class OcrCriticalMappingTest(unittest.TestCase):
         self.assertNotIn("sodium", {f["field"] for f in result["fields"]})
 
     def test_wbc_is_not_platelet(self):
-        result = map_items([{"item": "白细胞计数", "value": "6.8", "unit": "×10^9/L",
-                             "ref_range": "3.5-9.5", "flag": "normal"}])
-        self.assertEqual(result["fields"], [])
-        self.assertTrue(any(u["item"] == "白细胞计数" for u in result["unmatched"]))
+        f = fields_of([{"item": "白细胞计数", "value": "6.8", "unit": "×10^9/L",
+                        "ref_range": "3.5-9.5", "flag": "normal"}])
+        self.assertEqual(f["wbc"]["value"], 6.8)
+        self.assertNotIn("plt", f)
+
+    def test_new_exam_fields_are_mapped(self):
+        f = fields_of([
+            {"item": "总胆红素", "value": "18", "unit": "μmol/L", "ref_range": "3.4-20.5", "flag": "normal"},
+            {"item": "白蛋白", "value": "42", "unit": "g/L", "ref_range": "40-55", "flag": "normal"},
+            {"item": "D-二聚体", "value": "0.3", "unit": "mg/L", "ref_range": "0-0.5", "flag": "normal"},
+            {"item": "肌酸激酶同工酶", "value": "16", "unit": "U/L", "ref_range": "0-24", "flag": "normal"},
+            {"item": "PR间期", "value": "160", "unit": "ms", "ref_range": "120-200", "flag": "normal"},
+            {"item": "QRS波时限", "value": "90", "unit": "ms", "ref_range": "60-100", "flag": "normal"},
+        ])
+        expected = {"bilirubin": 18, "albumin": 42, "d_dimer": 0.3,
+                    "ck_mb": 16, "pr_interval": 160, "qrs_duration": 90}
+        for field, value in expected.items():
+            self.assertEqual(f[field]["value"], value)
+
+    def test_egfr_does_not_fill_crcl(self):
+        f = fields_of([{"item": "eGFR", "value": "72", "unit": "ml/min/1.73m²",
+                        "ref_range": ">90", "flag": "normal"}])
+        self.assertEqual(f["egfr"]["value"], 72)
+        self.assertNotIn("crcl", f)
 
     def test_coag_variants_from_real_reports(self):
         # 真实单上的写法：少一个「活」字 + 仪器后缀；TT / APTT 比值也应算凝血异常

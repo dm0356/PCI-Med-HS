@@ -84,27 +84,26 @@ CRITICAL_KEYS = {
 }
 
 EXAM_CARD_FIELDS = {
-    "cbc": {"hb", "hb_prev", "hb_low", "plt", "plt_status", "plt_drop_over_50pct"},
+    "cbc": {"hb", "hb_prev", "hb_low", "plt", "plt_status", "plt_drop_over_50pct", "wbc"},
     "urine": {"urine_protein", "brown_urine"},
-    "liver": {"alt", "ast", "alt_ast_status", "jaundice"},
-    "renal": {"scr", "egfr", "crcl"},
-    "coag": {"coag_abnormal", "inr", "fibrinogen"},
-    "enzyme": {"ck", "ck_status"},
+    "liver": {"alt", "ast", "bilirubin", "albumin", "alt_ast_status", "jaundice"},
+    "renal": {"scr", "egfr"},
+    "coag": {"coag_abnormal", "pt", "aptt", "tt", "inr", "fibrinogen", "d_dimer"},
+    "enzyme": {"ck_mb"},
     "troponin": {"troponin_value", "troponin_elevated", "hs_ctnt"},
     "potassium": {"potassium", "potassium_status"},
     "lipid": {"baseline_ldl", "current_ldl", "tc", "tg", "hdl", "lipid_abnormal"},
     "glucose": {"fpg", "fbg_status", "hba1c"},
     "bnp": {"bnp", "bnp_state"},
-    "ecg": {"st_t", "arrhythmia", "hr_abnormal", "qtc_prolonged", "sinus_rhythm", "heart_rate", "qtc", "qtc_baseline"},
+    "ecg": {"st_t", "arrhythmia_type", "arrhythmia", "hr_abnormal", "heart_rate", "pr_interval", "qrs_duration"},
     "echo": {"lvef", "wall_aneurysm", "wall_motion", "wall_abnormality", "echo_other"},
-    "critical": {"sodium", "inr", "fibrinogen", "hs_ctnt", "co2cp", "baseline_scr", "calcium_corrected"},
 }
 
 EXAM_CARD_NAMES = {
     "cbc": "血常规", "urine": "尿常规", "liver": "肝功能", "renal": "肾功能",
     "coag": "凝血功能", "enzyme": "心肌酶谱", "troponin": "肌钙蛋白",
-    "potassium": "电解质", "lipid": "血脂", "glucose": "空腹血糖和糖化",
-    "bnp": "心功能 BNP", "ecg": "十二导联心电图", "echo": "超声心动图", "critical": "危急值补充数值",
+    "potassium": "电解质", "lipid": "血脂", "glucose": "空腹血糖和糖化血红蛋白",
+    "bnp": "B型前脑尿钠肽", "ecg": "十二导联心电图", "echo": "超声心动图",
 }
 
 ADJUST_IDS = {
@@ -160,8 +159,27 @@ def _medication_text(medications, category=None):
     parts = []
     for med in selected:
         dose = f" {med['now']} mg" if _number(med.get("now")) and med.get("now") > 0 else ""
-        parts.append((med.get("name") or "未命名药物") + dose)
+        frequency = f" {med['nowFrequency']}" if dose and med.get("nowFrequency") else ""
+        parts.append((med.get("name") or "未命名药物") + dose + frequency)
     return "、".join(parts)
+
+
+def _medication_record_text(medications):
+    """完整列出每种药的出院与当前剂量、频次，包含用户自行添加的药。"""
+    if not medications:
+        return "未使用/未录入"
+    records = []
+    for med in medications:
+        phases = []
+        for phase, label in (("discharge", "出院"), ("now", "当前")):
+            dose = med.get(phase)
+            frequency = med.get(phase + "Frequency")
+            value = f"{dose} mg" if _number(dose) and dose > 0 else "未使用/未录入"
+            if _number(dose) and dose > 0 and frequency:
+                value += f" {frequency}"
+            phases.append(f"{label} {value}")
+        records.append(f"{med.get('name') or '未命名药物'}（{'；'.join(phases)}）")
+    return "；".join(records)
 
 
 def _rule_evidence(rule_id, patient, medications):
@@ -198,7 +216,8 @@ def _rule_evidence(rule_id, patient, medications):
     if prefix == "MC":
         return f"出院抗血小板：{'、'.join(patient.get('discharge_meds') or []) or '未录入'}；当前：{_medication_text(medications, '抗血小板')}；术后 {_value(patient, 'post_pci_months', '个月')}。"
     if prefix == "RL":
-        return f"术后 {_value(patient, 'post_pci_months', '个月')}；当前用药：{_medication_text(medications)}；三联抗栓 {_value(patient, 'triple_therapy_months', '个月')}；PPI {patient.get('ppi') or '未使用/未录'}。"
+        estimate = "（按出院至今连续三联估算）" if patient.get("triple_therapy_months_estimated") else ""
+        return f"术后 {_value(patient, 'post_pci_months', '个月')}；当前用药：{_medication_text(medications)}；三联抗栓 {_value(patient, 'triple_therapy_months', '个月')}{estimate}；PPI {patient.get('ppi') or '未使用/未录'}。"
     return "患者录入条件命中本规则；具体证据见对应报告部分。"
 
 
@@ -458,7 +477,7 @@ class ReportAssembler:
             )
 
         lvef = self.p.get("lvef")
-        if _number(lvef) and lvef < 40:
+        if _number(lvef) and lvef <= 40:
             advice = self.advices.get("IC-03")
             self.add_exam_attention(
                 "lvef", "左心室射血分数降低", f"LVEF {lvef}%；心衰分型 {self.p.get('hf_type') or '未录'}。",
@@ -491,6 +510,8 @@ class ReportAssembler:
             self.exam_gap.append({"missing": "ASCVD 危险分层", "impact": "无法确定 LDL-C 目标值。", "action": "建议补充 ASCVD 危险分层。", "timeframe": "本次随访"})
         if self.p.get("alt_ast_status") in ("轻度升高", "中度升高", "重度升高"):
             self.exam_gap.append({"missing": "ALT/AST 相对正常上限倍数与本院参考范围", "impact": "当前分档来自人工状态，无法核对 1–3、3–5、>5 倍 ULN 的精确分档。", "action": "建议补充本院参考上限或倍数。", "timeframe": "本次随访"})
+        if self.p.get("troponin_value") is not None and not self.p.get("troponin_reference_known"):
+            self.exam_gap.append({"missing": "肌钙蛋白参考上限与检测方法", "impact": "不同 cTnI/cTnT 检测的参考上限不同，仅凭手工数值不能判断是否升高。", "action": "建议补充同次报告的参考上限或升高标记。", "timeframe": "本次随访"})
         incomplete = [m.get("name") for m in (self.context.get("medications") or []) if not _number(m.get("now")) or m.get("now") <= 0]
         if incomplete:
             self.exam_gap.append({"missing": "当前用药剂量", "impact": f"{'、'.join(incomplete)} 的当前剂量为空/0，按未当前使用处理，可能影响方案完整性判断。", "action": "如仍在使用，请补充当前剂量；如已停药，请在用药行为中确认。", "timeframe": "提交分析前"})
@@ -503,23 +524,15 @@ class ReportAssembler:
 
         if self.p.get("hypertension_grade"):
             bp = "是" if self.p.get("bp_high") is True else "否" if self.p.get("bp_high") is False else "未录"
-            add(f"高血压（{self.p['hypertension_grade']}）", f"规范服药下血压仍 ≥140/90：{bp}", "β 受体阻滞剂兼具降压作用；血压未达标时需核对依从性与联合方案。", "CN-06")
+            values = f"目前血压 {_value(self.p, 'systolic_bp')}/{_value(self.p, 'diastolic_bp')} mmHg"
+            add(f"高血压（{self.p['hypertension_grade']}）", f"{values}；规范服药下血压仍 ≥140/90：{bp}", "β 受体阻滞剂兼具降压作用；血压未达标时需核对依从性与联合方案。", "CN-06")
         if self.p.get("diabetes"):
             add("糖尿病", f"最新 HbA1c {_value(self.p, 'hba1c', '%')}", "二甲双胍需结合肾功能；HbA1c 未达标时建议评估降糖方案。", "CN-08")
         if self.p.get("dyslipidemia"):
-            if self.p.get("need_start_lipid"):
-                status = "未治疗"
-            elif self.p.get("statin_ezetimibe_not_goal"):
-                status = "他汀+依折麦布仍未达标"
-            elif self.p.get("statin_4_6w_not_goal"):
-                status = "他汀治疗未达标"
-            elif self.p.get("statin_intolerant"):
-                status = "他汀不耐受"
-            else:
-                status = "已报告高脂血症"
+            status = self.p.get("lipid_goal") or "未录"
             add("高脂血症", f"达标情况：{status}", "他汀强度与 LDL-C 达标情况见第四部分。", "CN-04")
         if self.p.get("ckd") or self.p.get("egfr") is not None and self.p.get("egfr") < 60:
-            add("慢性肾病", f"{self.p.get('ckd_stage') or '分期未录'} / eGFR {_value(self.p, 'egfr', 'ml/min/1.73m²')}", "影响 NOAC 选择与剂量、二甲双胍用量与造影计划。", "CN-05/CN-08")
+            add("慢性肾脏病", f"{self.p.get('ckd_stage') or '分期未录'} / eGFR {_value(self.p, 'egfr', 'ml/min/1.73m²')}", "影响 NOAC 选择与剂量、二甲双胍用量与造影计划。", "CN-05/CN-08")
         if self.p.get("hf"):
             add("心力衰竭", f"分型 {self.p.get('hf_type') or '未录'}，EF {_value(self.p, 'lvef', '%')}", "决定 ACEI/ARB/ARNI、β 阻滞剂、SGLT2i 等改善预后药物评估。", "心衰指南")
         if self.p.get("af"):
@@ -527,23 +540,28 @@ class ReportAssembler:
             add("心房颤动", f"抗凝方案：{anticoag}", "抗凝与抗血小板联用方案及三联时长见第四部分。", "CN-05")
         if self.p.get("asthma_copd"):
             add("COPD/哮喘", "有", "避免非选择性 β 受体阻滞剂；需要时评估高选择性 β1 品种。", "CN-02/CN-06")
-        if self.p.get("prior_mi_stroke"):
-            years = []
-            if self.p.get("prior_mi_year"):
-                years.append(f"心梗 {self.p['prior_mi_year']} 年")
-            if self.p.get("prior_stroke_year"):
-                years.append(f"脑梗/TIA {self.p['prior_stroke_year']} 年")
-            add("既往心梗/脑梗/TIA", "；".join(years) or "有，年份未录", "是缺血风险与抗栓疗程评估的重要因素。", "CN-01")
+        if self.p.get("prior_mi_stroke") or self.p.get("prior_mi_event"):
+            events = []
+            if self.p.get("prior_mi_event"):
+                events.append(f"心肌梗死 {self.p.get('prior_mi_date') or '日期待补'}")
+            if self.p.get("stroke_tia_history"):
+                events.append(f"脑梗死 {self.p.get('prior_stroke_date') or '日期待补'}")
+            add("既往心肌梗死/脑梗死", "；".join(events) or "有，日期待补", "是缺血风险与抗栓疗程评估的重要因素。", "CN-01")
         if self.p.get("ulcer_bleed_history"):
             add("消化道溃疡/出血史", "有", "DAPT 期间需评估 PPI 联合与出血监测。", "CN-07")
         if self.p.get("c_liver") or self.p.get("alt_ast_status") in ("轻度升高", "中度升高", "重度升高"):
-            add("肝功能异常", f"程度：{self.p.get('alt_ast_status') or '未录'}", "影响他汀与 NOAC 等药物的代谢与安全性。", "CN-04/CN-05")
-        if self.p.get("gout_history"):
-            add("痛风", "有", "需考虑小剂量阿司匹林及利尿剂对尿酸的影响。", "CN-01")
+            degree = self.p.get("liver_degree") or self.p.get("alt_ast_status") or "未录"
+            add("肝功能异常", f"程度：{degree}", "影响他汀与 NOAC 等药物的代谢与安全性。", "CN-04/CN-05")
         if self.p.get("ich_history"):
             add("颅内出血史", "有", "是抗栓方案的核心制约，处理优先级最高。", "CN-01/CN-07")
         if self.p.get("other_pmh"):
             add("其他既往史", str(self.p["other_pmh"]), "需由接诊医师核对与当前用药的相关性。", "CN")
+        if self.p.get("other_drug_intolerances"):
+            add("其他药物不耐受/禁忌", "、".join(self.p["other_drug_intolerances"]), "调整方案时应避用相关药物，并由医师选择替代方案。", "说明书")
+        if self.p.get("triple_therapy"):
+            duration = _value(self.p, "triple_therapy_months", "个月")
+            estimated = "（按出院与当前均为三联、出院至今连续使用估算）" if self.p.get("triple_therapy_months_estimated") else ""
+            add("当前三联抗栓", f"已叠加 {duration}{estimated}", "三联抗栓增加出血风险，需由专科定期评估降阶。", "CN-01/CN-07")
         return rows
 
     def build_medication(self):
@@ -691,23 +709,28 @@ class ReportAssembler:
         if not symptoms and self.p.get("red_flag"):
             symptoms = [{"key": "red_flag", "label": "红旗症状（具体项目未传）"}]
         for symptom in symptoms:
+            if symptom.get("bleeding"):
+                continue
+            severity = symptom.get("severity") or "red"
+            triage = {"red": ("立即急诊", "critical", 1, "立即急诊评估，不仅凭电话调整用药。", "立即"),
+                      "yellow": ("尽快转诊", "attention", 2, "尽快转诊评估症状原因与当前用药，不自行停药。", "尽快；24–72 小时内"),
+                      "green": ("基层随访", "normal", 3, "基层随访观察，核对症状与用药；加重或出现红色症状时立即急诊。", "按计划随访")}[severity]
             item = self.item(
-                rule_id="RL-05-" + symptom.get("key", "symptom"), conclusion=f"【红旗】{symptom.get('label')}",
+                rule_id="TRIAGE-" + symptom.get("key", "symptom"), conclusion=f"【{triage[0]}】{symptom.get('label')}",
                 evidence=f"患者勾选 {symptom.get('label')}；PCI 术后 {_value(self.p, 'post_pci_months', '个月')}。",
-                impact="可能提示支架内再狭窄、新发病变、原病变进展或其他急症。",
-                action="立即建议转诊/急诊评估（心电图、肌钙蛋白等），不仅凭电话调整用药。",
-                timeframe="立即；最迟 24 小时内完成评估", source="CN-01", severity="critical", priority=1, section="7.1",
+                impact="症状可能提示疾病变化、药物不良反应或出血风险，需按严重程度处理。",
+                action=triage[3], timeframe=triage[4], source="CN-01/CN-06", severity=triage[1], priority=triage[2], section="7.1",
             )
             if item:
                 self.symptoms.append(item)
         for bleed in bleeds:
-            severe = bleed.get("severe") or bleed.get("key") in ("bleed_hematemesis", "bleed_melena")
+            severe = bleed.get("severe") or bleed.get("key") in ("bleed_hematemesis", "bleed_melena", "bleed_hematuria")
             item = self.item(
-                rule_id="CX-" + bleed.get("key", "bleed"), conclusion=f"{'【严重出血】' if severe else '【出血征象】'}{bleed.get('label')}",
+                rule_id="CX-" + bleed.get("key", "bleed"), conclusion=f"{'【立即急诊】' if severe else '【基层随访】'}{bleed.get('label')}",
                 evidence=f"患者勾选 {bleed.get('label')}；当前抗血小板：{_medication_text(self.medications, '抗血小板')}。",
                 impact="出血可能影响抗栓安全；严重出血可危及生命。",
-                action="立即评估出血部位、严重程度与抗栓方案，必要时急诊转诊。" if severe else "局部处理并宣教，不停用抗栓；1–2 周复查血常规与粪隐血。",
-                timeframe="立即" if severe else "本次随访；1–2 周复查", source="CN-07", severity="critical" if severe else "attention", priority=1 if severe else 2, section="7.1",
+                action="立即急诊评估出血部位、严重程度与抗栓方案。" if severe else "局部处理并宣教，不自行停用抗栓；基层随访并复查血常规与粪隐血。",
+                timeframe="立即" if severe else "按计划随访；1–2 周复查", source="CN-07", severity="critical" if severe else "normal", priority=1 if severe else 3, section="7.1",
             )
             if item:
                 self.symptoms.append(item)
@@ -733,19 +756,20 @@ class ReportAssembler:
             if item:
                 self.symptoms.append(item)
 
-        adherence = self.context.get("adherence_drugs") or []
-        days = self.p.get("self_stop_days")
-        for drug in adherence:
-            antiplatelet = drug == "抗血小板药"
-            statin = drug == "他汀"
+        events = self.context.get("adherence_events") or []
+        for index, event in enumerate(events, 1):
+            drug = event.get("drug") or "未命名药物"
+            days = event.get("days")
+            antiplatelet = any(name in drug for name in ("阿司匹林", "吲哚布芬", "氯吡格雷", "替格瑞洛"))
+            statin = "他汀" in drug
+            high = antiplatelet and _number(days) and days >= 3
             item = self.item(
-                rule_id="AD-" + drug, conclusion=f"{drug}停药/漏服：{'高危行为' if antiplatelet else '中危'}",
-                evidence=f"用药行为勾选 {drug}；已停/漏服 {_value(self.p, 'self_stop_days', '天')}。",
+                rule_id=f"AD-EVENT-{index}", conclusion=f"{drug}停药/漏服：{'高危行为' if high else '需核对'}",
+                evidence=f"患者报告 {drug} 已停/漏服 {_value(event, 'days', '天')}。",
                 impact="可能增加支架内血栓与再发缺血风险。" if antiplatelet else "可能影响血脂达标与长期二级预防。" if statin else "可能影响既有疾病控制。",
                 action="立即核对停药原因并评估恢复原方案；术后疗程内不得自行停用。" if antiplatelet else "评估恢复服用并复查血脂。" if statin else "核对停药/漏服原因并恢复医嘱方案。",
-                timeframe="立即/今天内" if antiplatelet else "本次随访", source="CN-01/CN-04", severity="critical" if antiplatelet and _number(days) and days >= 3 else "attention",
-                priority=1 if antiplatelet and _number(days) and days >= 3 else 2, section="7.2",
-                behavior=f"{drug}停药/漏服", decision="高危行为" if antiplatelet else "中危",
+                timeframe="立即/今天内" if high else "本次随访", source="CN-01/CN-04", severity="critical" if high else "attention",
+                priority=1 if high else 2, section="7.2", behavior=f"{drug}停药/漏服", decision="高危行为" if high else "需核对",
             )
             if item:
                 self.behavior.append(item)
@@ -759,15 +783,15 @@ class ReportAssembler:
                     item["decision"] = "高危行为" if high else "需评估"
                     self.behavior.append(item)
 
-        if self.p.get("planned_surgery") or self.p.get("enhance_ct"):
+        if self.p.get("planned_surgery"):
             if not any(x["id"] == "JC-03" for x in self.behavior):
                 item = self.item(
-                    rule_id="JC-BRIDGE", conclusion="拟行手术或增强 CT/造影，需桥接评估",
-                    evidence=f"拟行手术：{self.p.get('planned_surgery') or '未报告'}；增强 CT/造影：{'是' if self.p.get('enhance_ct') else '否'}。",
-                    impact="围手术期或造影可能影响抗栓、二甲双胍及肾功能管理。",
-                    action="由专科制定围手术期抗栓与二甲双胍调整计划，不自行停药。",
-                    timeframe="检查/手术前完成评估", source="CN-01/CN-08", priority=2, section="7.2",
-                    behavior="拟行手术/增强 CT", decision="需桥接评估",
+                    rule_id="JC-BRIDGE", conclusion="拟行其他手术，需围手术期评估",
+                    evidence=f"拟行手术：{self.p.get('planned_surgery') or '未报告'}。",
+                    impact="围手术期可能影响抗栓与其他长期用药管理。",
+                    action="由专科制定围手术期用药调整计划，不自行停药。",
+                    timeframe="手术前完成评估", source="CN-01/CN-08", priority=2, section="7.2",
+                    behavior="拟行其他手术", decision="需围手术期评估",
                 )
                 if item:
                     self.behavior.append(item)
@@ -805,8 +829,10 @@ class ReportAssembler:
 
         if self.exam_critical:
             self.referrals.append("危急值未纠正或需进一步急救处理：立即按本院制度联系上级医院/转诊。")
-        if self.symptoms:
-            self.referrals.append("红旗症状、严重出血或需冠脉造影评估的再发胸痛：立即/24 小时内转上级医院评估。")
+        if any(x["priority"] == 1 for x in self.symptoms):
+            self.referrals.append("红色症状或严重出血：立即急诊/转上级医院评估。")
+        elif any(x["priority"] == 2 for x in self.symptoms):
+            self.referrals.append("黄色症状：尽快转诊评估，不等待常规随访。")
         if any(x["id"] in ("CV-10", "EXAM-heart_rate") and x["severity"] == "重度" for x in self.exam_critical + self.exam_attention):
             self.referrals.append("严重心律失常或需起搏/射频治疗评估：转上级医院。")
         if any("复杂" in x["action"] or "造影" in x["action"] for x in self.adjust_plan):
@@ -949,7 +975,7 @@ class ReportAssembler:
             "tags": [key for key, value in self.matched.get("tags", {}).items() if value],
         }
         gap_count = len(medication_problem_gaps)
-        medication_summary = f"二级预防缺口 {gap_count} 项；药病相互影响 {len(self.drug_disease_items)} 项；调整建议 {len(self.adjust_plan)} 条。"
+        medication_summary = f"当前用药记录：{_medication_record_text(self.medications)}。二级预防缺口 {gap_count} 项；药病相互影响 {len(self.drug_disease_items)} 项；调整建议 {len(self.adjust_plan)} 条。"
         return {
             "summary": summary,
             "comorbidity": comorbidity,
