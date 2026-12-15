@@ -22,3 +22,7 @@ Thumbs.db
 
 # 真实病历（含患者信息），禁止提交到仓库
 backend/samples/真实病历/
+
+# 医生账号数据库（本地会话，不入库）
+backend/users.db
+backend/users.db-*

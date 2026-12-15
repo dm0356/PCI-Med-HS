@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Document,
   RefreshLeft,
-  FirstAidKit,
+  ChatDotRound, FolderChecked, User, Check,
   Camera,
   Printer,
   Download,
@@ -12,11 +12,16 @@ import {
 import ChatView from './ChatView.vue'
 import OcrDialog from './components/OcrDialog.vue'
 import AnalysisReport from './components/AnalysisReport.vue'
+import ConciseReport from './components/ConciseReport.vue'
+import PatientCenter from './components/PatientCenter.vue'
+import ReportOverview from './components/ReportOverview.vue'
+import LoginView from './components/LoginView.vue'
 
 interface CriticalValue { id: string; name: string; action: string }
 interface Redline { id: string; name: string; action: string }
 interface Advice { id: string; level: string; source: string; action: string }
 interface AnalyzeResult {
+  archive?: {patient:string;created:string;visit_id:string}
   tags: Record<string, boolean>
   critical?: CriticalValue[]
   redlines: Redline[]
@@ -35,6 +40,7 @@ interface ExamField {
   unit?: string
   placeholder?: string
   default?: any
+  condition?: string
 }
 interface ExamCard { key: string; name: string; hint?: string; fields: ExamField[] }
 
@@ -47,7 +53,14 @@ interface ComorbField {
   placeholder?: string
   shared?: boolean
 }
-interface ComorbItem { key: string; label: string; hint?: string; sub?: ComorbField[] }
+interface ComorbItem {
+  key: string
+  label: string
+  hint?: string
+  sub?: ComorbField[]
+  dateKey?: string
+  dateLabel?: string
+}
 
 interface Drug { key: string; name: string; std?: string; stdValue?: number; stdFrequency?: string }
 interface MedCategory { key: string; label: string; note?: string; custom?: boolean; drugs: Drug[] }
@@ -71,7 +84,7 @@ const VESSEL_NUM: Record<string, number> = { 单支: 1, 双支: 2, 三支: 3 }
 
 const COMORB: ComorbItem[] = [
   {
-    key: 'hypertension', label: '高血压',
+    key: 'hypertension', label: '高血压', dateKey: 'hypertension_date', dateLabel: '确诊时间',
     sub: [
       { key: 'hypertension_grade', label: '分级', kind: 'select', options: ['1级', '2级', '3级', '单纯收缩期高血压'] },
       { key: 'current_sbp', label: '目前收缩压', kind: 'number', unit: 'mmHg' },
@@ -79,39 +92,39 @@ const COMORB: ComorbItem[] = [
       { key: 'bp_high', label: '规范服药下血压仍 ≥140/90', kind: 'select', options: ['否', '是'] },
     ],
   },
-  { key: 'af', label: '心房颤动' },
+  { key: 'af', label: '心房颤动', dateKey: 'af_date', dateLabel: '确诊时间' },
   {
-    key: 'hf', label: '心力衰竭',
+    key: 'hf', label: '慢性心力衰竭', dateKey: 'hf_date', dateLabel: '确诊时间',
     sub: [{ key: 'lvef', label: '患者 EF 值', kind: 'number', unit: '%', shared: true }],
   },
   {
-    key: 'diabetes', label: '糖尿病',
+    key: 'diabetes', label: '糖尿病', dateKey: 'diabetes_date', dateLabel: '确诊时间',
     sub: [
       { key: 'dm_fpg', label: '空腹血糖', kind: 'number', unit: 'mmol/L' },
       { key: 'dm_hba1c', label: '糖化血红蛋白', kind: 'number', unit: '%' },
     ],
   },
   {
-    key: 'dyslipidemia', label: '高脂血症',
+    key: 'dyslipidemia', label: '高脂血症', dateKey: 'dyslipidemia_date', dateLabel: '确诊时间',
     sub: [{
       key: 'lipid_goal', label: '当前降脂方案达标情况', kind: 'select',
       options: ['未服药', '达标', '未达标'],
     }],
   },
-  { key: 'copd', label: 'COPD' },
-  { key: 'asthma', label: '哮喘' },
+  { key: 'copd', label: 'COPD', dateKey: 'copd_date', dateLabel: '确诊时间' },
+  { key: 'asthma', label: '哮喘', dateKey: 'asthma_date', dateLabel: '确诊时间' },
   {
-    key: 'liver', label: '肝功能异常',
+    key: 'liver', label: '肝功能异常', dateKey: 'liver_date', dateLabel: '确诊时间',
     sub: [{ key: 'liver_degree', label: '程度', kind: 'select', options: ['轻度', '中度', '重度'] }],
   },
   {
-    key: 'ckd', label: '慢性肾脏病',
+    key: 'ckd', label: '慢性肾脏病', dateKey: 'ckd_date', dateLabel: '确诊时间',
     sub: [{ key: 'ckd_stage', label: '分期', kind: 'select', options: ['1期', '2期', '3期', '4期', '5期'] }],
   },
-  { key: 'prior_mi', label: '既往心肌梗死', sub: [{ key: 'prior_mi_date', label: '发生日期', kind: 'date', placeholder: '选择日期' }] },
-  { key: 'prior_stroke', label: '既往脑梗死', sub: [{ key: 'prior_stroke_date', label: '发生日期', kind: 'date', placeholder: '选择日期' }] },
-  { key: 'ich', label: '颅内出血史' },
-  { key: 'ulcer', label: '消化道溃疡 / 出血史' },
+  { key: 'prior_mi', label: '既往心肌梗死', dateKey: 'prior_mi_date', dateLabel: '发生日期' },
+  { key: 'prior_stroke', label: '既往脑梗死', dateKey: 'prior_stroke_date', dateLabel: '发生日期' },
+  { key: 'ich', label: '颅内出血史', dateKey: 'ich_date', dateLabel: '发生日期' },
+  { key: 'ulcer', label: '消化道溃疡 / 出血史', dateKey: 'ulcer_date', dateLabel: '发生日期' },
 ]
 
 const EXAM_CARDS: ExamCard[] = [
@@ -135,8 +148,6 @@ const EXAM_CARDS: ExamCard[] = [
     key: 'liver', name: '肝功能',
     fields: [
       { key: 'alt', secondKey: 'ast', label: 'ALT / AST', kind: 'pair', unit: 'U/L', placeholder: '数值' },
-      { key: 'bilirubin', label: '胆红素', kind: 'number', unit: 'μmol/L', placeholder: '数值' },
-      { key: 'albumin', label: '白蛋白', kind: 'number', unit: 'g/L', placeholder: '数值' },
     ],
   },
   {
@@ -149,10 +160,6 @@ const EXAM_CARDS: ExamCard[] = [
   {
     key: 'coag', name: '凝血功能',
     fields: [
-      { key: 'pt', label: '凝血酶原时间（PT）', kind: 'number', unit: 's', placeholder: '数值' },
-      { key: 'aptt', label: '活化部分凝血活酶时间（APTT）', kind: 'number', unit: 's', placeholder: '数值' },
-      { key: 'tt', label: '凝血酶时间（TT）', kind: 'number', unit: 's', placeholder: '数值' },
-      { key: 'fibrinogen', label: '纤维蛋白原', kind: 'number', unit: 'g/L', placeholder: '数值' },
       { key: 'inr', label: '国际标准化比值（INR）', kind: 'number', unit: '', placeholder: '数值' },
       { key: 'd_dimer', label: 'D-二聚体', kind: 'number', unit: 'mg/L', placeholder: '数值' },
     ],
@@ -176,7 +183,6 @@ const EXAM_CARDS: ExamCard[] = [
       { key: 'current_ldl', label: '本次低密度脂蛋白胆固醇（LDL-C）', kind: 'number', unit: 'mmol/L', placeholder: '本次值' },
       { key: 'tc', label: '总胆固醇（TC）', kind: 'number', unit: 'mmol/L', placeholder: '数值' },
       { key: 'tg', label: '甘油三酯（TG）', kind: 'number', unit: 'mmol/L', placeholder: '数值' },
-      { key: 'hdl', label: '高密度脂蛋白胆固醇（HDL-C）', kind: 'number', unit: 'mmol/L', placeholder: '数值' },
     ],
   },
   {
@@ -194,7 +200,8 @@ const EXAM_CARDS: ExamCard[] = [
     key: 'ecg', name: '十二导联心电图',
     fields: [
       { key: 'heart_rate', label: '心率', kind: 'number', unit: '次/分', placeholder: '数值' },
-      { key: 'arrhythmia_type', label: '心律失常', kind: 'text', placeholder: '填写心律失常类型' },
+      { key: 'arrhythmia', label: '有无心律失常', kind: 'bool', default: false },
+      { key: 'arrhythmia_type', label: '心律失常类型', kind: 'text', placeholder: '如心房颤动、室性早搏', condition: 'arrhythmia' },
       { key: 'pr_interval', label: 'PR 间期', kind: 'number', unit: 'ms', placeholder: '数值' },
       { key: 'qrs_duration', label: 'QRS 波', kind: 'number', unit: 'ms', placeholder: '数值' },
       { key: 'st_t', label: 'ST-T 改变', kind: 'bool', default: false },
@@ -421,7 +428,7 @@ function labelAbbr(label: string): string {
 
 function makeForm(): Record<string, any> {
   const f: Record<string, any> = {
-    age: null, sex: '', emergency_pci: false, surgery_date: '', post_pci_months: null,
+    patient_name: '', age: null, sex: '', emergency_pci: false, surgery_date: '', post_pci_months: null,
     diagnosis: '', vessels: '', discharge_plan: '', other_pmh: '', lvef: null,
     // OCR 依据参考范围产生的状态作为隐藏数据保留，无需重复手工选择。
     hb_low: false, plt_status: '正常', plt_drop_over_50pct: false,
@@ -436,6 +443,7 @@ function makeForm(): Record<string, any> {
     other_intolerance: false, other_intolerance_names: [''],
     temp_meds: '', adherence: [{ id: 1, drug: '', days: null } as AdherenceEntry],
     surgery_name: '', surgery_date_planned: '', referral_confirmed: false, recent_symptom: false,
+    readmission: false, readmission_date: '', readmission_reason: '',
   }
   for (const card of EXAM_CARDS) for (const field of card.fields) {
     const keys = field.kind === 'pair' ? [field.key, field.secondKey!] : [field.key]
@@ -444,6 +452,7 @@ function makeForm(): Record<string, any> {
   for (const item of COMORB) {
     f['c_' + item.key] = false
     for (const sub of item.sub ?? []) if (!sub.shared) f['c_' + sub.key] = sub.kind === 'number' ? null : ''
+    if (item.dateKey) f['c_' + item.dateKey] = ''
   }
   for (const v of VESSELS) {
     f['vessel_' + v.key] = false
@@ -469,20 +478,27 @@ function makeForm(): Record<string, any> {
 const form = reactive<Record<string, any>>(makeForm())
 const currentStep = ref(0)
 const screen = ref<'form' | 'review' | 'result'>('form')
-const view = ref<'form' | 'chat'>('form')
+const view = ref<'form' | 'chat' | 'patients'>('form')
 const loading = ref(false)
 const result = ref<AnalyzeResult | null>(null)
+const reportMode = ref<'concise' | 'detailed'>('concise')
 const errorMsg = ref('')
 const errors = ref<string[]>([])
 const ocrVisible = ref(false)
 const ocrHint = ref('')
+const currentUser = ref<any>(null)
+const authChecked = ref(false)
 
-const DRAFT_KEY = 'pci-med-draft-v4'
-const LEGACY_DRAFT_KEY = 'pci-med-draft-v3'
+const DRAFT_PREFIX = 'pci-med-draft-v4:'
+const draftKey = computed(() => currentUser.value?.username ? `${DRAFT_PREFIX}${currentUser.value.username}` : '')
 let saveTimer: number | null = null
 let restoring = false
 
 const selectedVessels = computed(() => VESSELS.filter((v) => form['vessel_' + v.key]))
+const leftMainVessel = VESSELS.find((v) => v.key === 'left_main')!
+const branchVessels = VESSELS.filter((v) => v.key !== 'left_main')
+const branchSelected = computed(() => branchVessels.filter((v) => form['vessel_' + v.key]))
+const vesselLimit = computed(() => VESSEL_NUM[form.vessels] ?? 0)
 const selectedDrugs = computed(() => MED_CATEGORIES.flatMap((cat) => {
   if (!form.med_used[cat.key]) return []
   const regular = cat.drugs.filter((d) => form.med_sel[d.key]).map((d) => ({
@@ -529,9 +545,21 @@ function elapsedDate(value: string): string {
   return months >= 12 ? `距今 ${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 个月` : ''}` : `距今 ${Math.max(0, months)} 个月`
 }
 
+function visibleExamFields(card: ExamCard): ExamField[] {
+  return card.fields.filter((field) => !field.condition || Boolean(form[field.condition]))
+}
+
 function interventionTotal(key: string): number {
   const x = form['iv_' + key] ?? {}
   return (x.dcb || 0) + (x.brs || 0) + (x.des || 0)
+}
+
+function onVesselToggle(v: { key: string; label: string }): void {
+  if (v.key === 'left_main' || !form['vessel_' + v.key] || !form.vessels) return
+  if (branchSelected.value.length > vesselLimit.value) {
+    form['vessel_' + v.key] = false
+    ElMessage.warning(`病变支数为${form.vessels}，最多勾选 ${vesselLimit.value} 条 LAD/LCX/RCA；左主干单独列出，不占支数。`)
+  }
 }
 
 function hasValue(v: any): boolean {
@@ -551,7 +579,7 @@ function filledCount(step: number): number {
     let n = 0
     for (const key of ['age', 'sex', 'surgery_date', 'diagnosis', 'vessels']) if (hasValue(form[key])) n++
     for (const v of VESSELS) if (form['vessel_' + v.key]) n++
-    for (const key of ['emergency_pci', 'discharge_plan']) if (hasValue(form[key])) n++
+    for (const key of ['patient_name', 'emergency_pci', 'discharge_plan']) if (hasValue(form[key])) n++
     return n
   }
   if (step === 1) {
@@ -560,8 +588,10 @@ function filledCount(step: number): number {
       if (!form['c_' + item.key]) continue
       n++
       for (const sub of item.sub ?? []) if (hasValue(sub.shared ? form[sub.key] : form['c_' + sub.key])) n++
+      if (item.dateKey && hasValue(form['c_' + item.dateKey])) n++
     }
     if (hasValue(form.other_pmh)) n++
+    if (form.readmission) n++
     return n
   }
   if (step === 2) {
@@ -613,13 +643,18 @@ function validateStep(step: number): boolean {
     if (!form.diagnosis) e.push('出院诊断为核心必填')
     if (!form.vessels) e.push('病变支数为核心必填')
     if (!selectedVessels.value.length) e.push('请至少选择一条干预血管')
-    else if (selectedVessels.value.length > (VESSEL_NUM[form.vessels] || 0)) e.push('干预血管数量不能超过所选病变支数')
+    else if (form.vessels && branchSelected.value.length > vesselLimit.value) {
+      e.push(`病变支数为${form.vessels}，LAD/LCX/RCA 最多勾选 ${vesselLimit.value} 条；左主干单独列出，不占支数`)
+    }
     for (const v of selectedVessels.value) {
       if (interventionTotal(v.key) <= 0) e.push(`「${v.label}」请填写干预方式（药物洗脱支架 / 药物球囊 / 可吸收支架，至少一项 > 0）`)
     }
   }
   if (step === 1) {
     if (form.c_hypertension && !form.c_hypertension_grade) e.push('已勾选高血压，请选择高血压分级（条件必填）')
+    if (form.readmission && (!form.readmission_date || !form.readmission_reason)) {
+      e.push('已勾选 PCI 术后再住院，请填写住院时间和住院原因')
+    }
   }
   if (step === 3) {
     for (const cat of MED_CATEGORIES) for (const drug of form.med_custom[cat.key] || []) {
@@ -663,6 +698,7 @@ async function next(): Promise<void> {
 }
 
 async function prev(): Promise<void> {
+  errors.value = []
   if (currentStep.value > 0) currentStep.value--
   await nextTick()
   window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -675,6 +711,7 @@ function goReview(): void {
 }
 
 function editStep(step: number): void {
+  errors.value = []
   currentStep.value = step
   screen.value = 'form'
   window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -709,6 +746,7 @@ function applyOcr(payload: { patch: Record<string, any>; labels: string[] }): vo
     form.ldl = patch.baseline_ldl
     delete patch.baseline_ldl
   }
+  if (patch.arrhythmia_type) form.arrhythmia = true
   Object.assign(form, patch)
   const shown = payload.labels.slice(0, 6).join('、')
   const more = payload.labels.length > 6 ? ` 等 ${payload.labels.length} 项` : ''
@@ -724,6 +762,7 @@ function buildPayload(): Record<string, any> {
 
   setIf('age', form.age)
   setIf('sex', form.sex)
+  setIf('patient_name', form.patient_name)
   if (form.emergency_pci) p.emergency_pci = true
   setIf('surgery_date', form.surgery_date)
   setIf('post_pci_months', form.post_pci_months)
@@ -790,6 +829,14 @@ function buildPayload(): Record<string, any> {
   if (form.c_ulcer) p.ulcer_bleed_history = true
   if (form.c_ich) p.ich_history = true
   setIf('other_pmh', form.other_pmh)
+  for (const item of COMORB) {
+    if (item.dateKey && form['c_' + item.key]) setIf('c_' + item.dateKey, form['c_' + item.dateKey])
+  }
+  if (form.readmission) {
+    p.readmission = true
+    setIf('readmission_date', form.readmission_date)
+    setIf('readmission_reason', form.readmission_reason)
+  }
   if (form.c_liver) {
     p.c_liver = true
     setIf('liver_degree', form.c_liver_degree)
@@ -801,12 +848,15 @@ function buildPayload(): Record<string, any> {
   p.plt_status = form.plt_status === '降低' ? '降低' : '正常'
   if (form.plt_drop_over_50pct) p.plt_drop_over_50pct = true
   p.brown_urine = !!form.brown_urine
-  p.jaundice = !!form.jaundice
-  if (form.alt_ast_status !== '正常') p.alt_ast_status = form.alt_ast_status
+  if (form.alt_ast_status !== '正常') {
+    p.alt_ast_status = form.alt_ast_status
+  } else if (form.alt !== null || form.ast !== null) {
+    const maxLiver = Math.max(Number(form.alt) || 0, Number(form.ast) || 0)
+    p.alt_ast_status = maxLiver > 120 ? '重度升高' : maxLiver > 40 ? '轻度升高' : '正常'
+  }
   setIf('scr', form.scr)
   setIf('egfr', form.egfr)
   setIf('crcl', form.crcl)
-  p.coag_abnormal = !!form.coag_abnormal
   p.ck_status = form.ck_status
   p.troponin_elevated = !!form.troponin_elevated
   p.potassium_status = form.potassium_status
@@ -834,7 +884,6 @@ function buildPayload(): Record<string, any> {
   setIf('potassium', form.potassium)
   setIf('sodium', form.sodium)
   setIf('inr', form.inr)
-  setIf('fibrinogen', form.fibrinogen)
   setIf('hs_ctnt', form.hs_ctnt)
   setIf('co2cp', form.co2cp)
   setIf('baseline_scr', form.baseline_scr)
@@ -842,11 +891,13 @@ function buildPayload(): Record<string, any> {
   setIf('fpg', form.fpg ?? form.c_dm_fpg)
   setIf('tc', form.tc)
   setIf('tg', form.tg)
-  setIf('hdl', form.hdl)
   if (form.lipid_abnormal) p.lipid_abnormal = form.lipid_abnormal
   p.urine_protein = !!form.urine_protein
   p.st_t = !!form.st_t
-  p.arrhythmia = !!form.arrhythmia
+  if (form.arrhythmia) {
+    p.arrhythmia = true
+    setIf('arrhythmia_type', form.arrhythmia_type)
+  }
   p.hr_abnormal = !!form.hr_abnormal
   p.qtc_prolonged = !!form.qtc_prolonged
   p.wall_aneurysm = !!form.wall_aneurysm
@@ -854,7 +905,6 @@ function buildPayload(): Record<string, any> {
   if (form.echo_other) p.echo_other = form.echo_other
   for (const key of ['wbc', 'bilirubin', 'albumin', 'pt', 'aptt', 'tt', 'd_dimer', 'ck_mb',
     'pr_interval', 'qrs_duration']) setIf(key, form[key])
-  setIf('arrhythmia_type', form.arrhythmia_type)
   p.troponin_reference_known = !!form.troponin_reference_known
 
   const ap = ['aspirin', 'clopidogrel', 'ticagrelor', 'indobufen']
@@ -975,51 +1025,115 @@ function buildPayload(): Record<string, any> {
   return p
 }
 
-async function submit(): Promise<void> {
+const focusId = ref('')
+const linked = ref('')
+const archiveEnabled = ref(false)
+let token = ''
+function archiveToken() {
+  if (!token) token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join('')
+  return token
+}
+function showPatients(id='') {
+  focusId.value=id
+  view.value='patients'
+  window.scrollTo(0,0)
+}
+async function beginVisit(id='', prior?:Record<string,any>){
+  if (loading.value) return
+  let hasDraft = true
+  try { hasDraft = !!localStorage.getItem(draftKey.value) } catch { /* storage unavailable */ }
+  if (hasDraft || saveTimer!==null || screen.value!=='form') {
+    try {
+      await ElMessageBox.confirm('新评估将替换当前录入和本机草稿，已归档报告不受影响。','切换评估',{confirmButtonText:'继续',cancelButtonText:'取消'})
+    } catch {return}
+  }
+  if(saveTimer!==null) window.clearTimeout(saveTimer)
+  clearDraft()
+  resetForm()
+  linked.value=id
+  token=''
+  archiveEnabled.value=true
+  if (prior) {
+    const keys=['patient_name','sex','surgery_date','diagnosis','vessels','emergency_pci','discharge_plan',
+      ...VESSELS.flatMap(v=>['iv_'+v.key,'vessel_'+v.key])]
+    for(const k of keys) if(k in prior) form[k]=prior[k]
+    form.post_pci_months=Math.max(0,Math.floor((Date.now()-Date.parse(prior.surgery_date))/2592000000))
+  }
+  result.value=null
+  errorMsg.value=''
+  view.value='form'
+  editStep(0)
+}
+
+async function submit(mode: 'concise' | 'detailed' = 'concise'): Promise<void> {
+  if (loading.value) return
+  reportMode.value = mode
   if (!validateAll()) return
   loading.value = true
   errorMsg.value = ''
   result.value = null
   try {
+    const payload = buildPayload()
+    if (archiveEnabled.value) {
+      payload._archive={patient:linked.value||null,token:archiveToken(),form}
+      saveDraft()
+    }
     const resp = await fetch('/api/analyze', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildPayload()),
+      headers: { 'Content-Type': 'application/json', 'X-PCI-User': String(currentUser.value.id) },
+      body: JSON.stringify(payload),
     })
-    if (!resp.ok) throw new Error('接口返回 ' + resp.status)
+    if (!resp.ok) {
+      const detail=await resp.json().catch(()=>({}))
+      throw new Error(detail.error || detail.detail || '接口返回 '+resp.status)
+    }
     result.value = (await resp.json()) as AnalyzeResult
+    if (result.value.archive) {
+      if(saveTimer!==null) window.clearTimeout(saveTimer)
+      saveTimer=null
+      clearDraft()
+    }
     screen.value = 'result'
     window.scrollTo({ top: 0, behavior: 'smooth' })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    errorMsg.value = '调用后端失败：' + msg + '。请确认 uvicorn 已在 backend 目录启动。'
+    errorMsg.value = '评估未完成 · ' + msg
     screen.value = 'result'
   } finally {
     loading.value = false
   }
 }
 
-function saveDraft(): void {
+function saveDraft(): boolean {
+  if (!draftKey.value) return false
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 4, form, step: currentStep.value, savedAt: Date.now() }))
-  } catch { /* ignore quota */ }
+    localStorage.setItem(draftKey.value, JSON.stringify({ version: 4, form, linked:linked.value, token, step: currentStep.value, savedAt: Date.now() }))
+    return true
+  } catch { return false }
 }
 
 function resetForm(): void {
+  linked.value=''
+  archiveEnabled.value=false
+  token=''
   const fresh = makeForm()
   Object.keys(form).forEach((key) => delete (form as any)[key])
   Object.assign(form, fresh)
 }
 
 function loadDraft(): void {
-  const raw = localStorage.getItem(DRAFT_KEY) || localStorage.getItem(LEGACY_DRAFT_KEY)
-  if (!raw) return
+  if (!draftKey.value) return
   try {
+    const raw = localStorage.getItem(draftKey.value)
+    if (!raw) return
     const draft = JSON.parse(raw)
-    if (![3, 4].includes(draft.version) || !draft.form) return
+    if (draft.version !== 4 || !draft.form) return
     restoring = true
-    const saved = draft.form
     resetForm()
+    const saved = draft.form
+    linked.value=draft.linked || ''
+    archiveEnabled.value=!!linked.value
+    token=draft.token || ''
     Object.assign(form, saved)
     for (const cat of MED_CATEGORIES) {
       form.med_custom[cat.key] = Array.isArray(saved.med_custom?.[cat.key]) ? saved.med_custom[cat.key] : []
@@ -1032,19 +1146,23 @@ function loadDraft(): void {
     form.other_intolerance_names = Array.isArray(saved.other_intolerance_names) && saved.other_intolerance_names.length ? saved.other_intolerance_names : ['']
     currentStep.value = Math.min(4, Number(draft.step) || 0)
     restoring = false
-    ElMessage.info(draft.version === 3 ? '已恢复旧版草稿，并补齐新版字段' : '已为您恢复上次填写内容')
+    ElMessage.info('已为您恢复上次填写内容')
   } catch {
     restoring = false
   }
 }
 
 function clearDraft(): void {
-  localStorage.removeItem(DRAFT_KEY)
-  localStorage.removeItem(LEGACY_DRAFT_KEY)
+  try {
+    if (draftKey.value) localStorage.removeItem(draftKey.value)
+  } catch { ElMessage.warning('本机草稿未能删除，请检查浏览器存储权限。') }
 }
 
 async function saveAndExit(): Promise<void> {
-  saveDraft()
+  if (!saveDraft()) {
+    ElMessage.error('草稿保存失败，请检查浏览器存储空间和权限，暂勿关闭页面。')
+    return
+  }
   await ElMessageBox.alert('已保存到本机；下次打开会自动恢复。可以直接关闭页面。', '已保存', {
     confirmButtonText: '知道了',
   })
@@ -1052,7 +1170,7 @@ async function saveAndExit(): Promise<void> {
 
 async function reset(): Promise<void> {
   try {
-    await ElMessageBox.confirm('确定清空所有填写内容？此操作不可撤销。', '重新填写', {
+    await ElMessageBox.confirm('确定清空当前患者的全部录入内容和本机草稿？此操作不可撤销。', '重新填写', {
       confirmButtonText: '清空',
       cancelButtonText: '取消',
       type: 'warning',
@@ -1085,52 +1203,108 @@ function exportPdf(): void {
   window.print()
 }
 
+async function checkAuth(): Promise<void> {
+  try {
+    const resp = await fetch('/api/auth/me', { credentials: 'same-origin' })
+    if (resp.ok) {
+      const data = await resp.json()
+      currentUser.value = data.user || null
+    }
+  } catch {
+    currentUser.value = null
+  }
+}
+
+async function onAuthenticated(user: any): Promise<void> {
+  currentUser.value = user
+  authChecked.value = true
+  resetForm()
+  currentStep.value = 0
+  screen.value = 'form'
+  view.value = 'form'
+  result.value = null
+  loadDraft()
+}
+
+async function logout(): Promise<void> {
+  try {
+    const resp = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+    if (!resp.ok || !(await resp.json()).ok) throw new Error()
+  } catch {
+    ElMessage.error('无法确认退出成功，请检查连接后重试。')
+    return
+  }
+  currentUser.value = null
+  errors.value = []
+  errorMsg.value = ''
+  result.value = null
+  screen.value = 'form'
+  view.value = 'form'
+  currentStep.value = 0
+  resetForm()
+  ElMessage.success('已退出登录')
+}
+
 watch(form, () => {
   if (restoring) return
   if (saveTimer !== null) window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(saveDraft, 500)
 }, { deep: true })
 
-onMounted(() => {
-  loadDraft()
+onMounted(async () => {
+  await checkAuth()
+  authChecked.value = true
+  if (currentUser.value) loadDraft()
   const step = Number(new URLSearchParams(window.location.search).get('step'))
   if (Number.isInteger(step) && step >= 1 && step <= 5) currentStep.value = step - 1
 })
 </script>
 
 <template>
-  <div class="page">
-    <header class="brand">
-      <div class="brand-icon"><el-icon :size="30"><FirstAidKit /></el-icon></div>
-      <div class="brand-text">
-        <h1>PCI 术后用药管理助手</h1>
-        <p>基于分级诊疗指南的规则引擎 · 零自由发挥 · 每一条建议可溯源</p>
+  <div :class="['page', { welcome: !currentUser }]">
+    <header v-if="currentUser" class="mast">
+      <div class="identity"><img src="/pci.svg" alt="" width="38">PCI Med</div>
+      <nav aria-label="工作区">
+        <button :aria-pressed="view === 'form'" @click="view = 'form'"><el-icon><Document /></el-icon>用药评估</button>
+        <button :disabled="loading" :aria-pressed="view === 'patients'" @click="showPatients()"><el-icon><User /></el-icon>患者中心</button>
+        <button :disabled="loading" :aria-pressed="view === 'chat'" @click="view = 'chat'"><el-icon><ChatDotRound /></el-icon>AI 用药问答</button>
+      </nav>
+      <div class="account"><el-icon><User /></el-icon><span>{{ currentUser.display_name || currentUser.username }}</span>
+        <el-button text :disabled="loading" @click="logout">退出</el-button>
       </div>
-      <span class="brand-tag">基层辅助决策</span>
     </header>
 
-    <div class="view-tabs">
-      <button :class="['view-tab', { on: view === 'form' }]" @click="view = 'form'">智能用药方案</button>
-      <button :class="['view-tab', { on: view === 'chat' }]" @click="view = 'chat'">AI 用药问答</button>
-    </div>
+    <div v-if="!authChecked" class="auth-loading">正在验证登录状态…</div>
+    <LoginView v-else-if="!currentUser" @authenticated="onAuthenticated" />
 
-    <ChatView v-if="view === 'chat'" />
+    <template v-else>
+    <PatientCenter v-if="view === 'patients'" :focus-id="focusId" :user-id="currentUser.id" @follow="beginVisit" @start="beginVisit()" />
+    <ChatView v-else-if="view === 'chat'" />
 
     <template v-else>
       <template v-if="screen === 'form'">
-        <el-card class="panel" shadow="never">
-          <el-steps :active="currentStep" finish-status="success" align-center class="steps">
-            <el-step v-for="(s, i) in STEPS" :key="i" :title="s.title" />
-          </el-steps>
-        </el-card>
-
+        <div class="desk">
+          <aside class="rail">
+            <h1>PCI 术后用药评估</h1>
+            <div class="progress-label">资料录入 <b>{{ currentStep + 1 }} / {{ STEPS.length }}</b></div>
+            <div class="stages">
+              <button v-for="(step,i) in STEPS" :key="step.title" :disabled="i >= currentStep"
+                :aria-current="i === currentStep ? 'step' : undefined" @click="editStep(i)">
+                <span><el-icon v-if="i < currentStep"><Check /></el-icon><template v-else>{{ i+1 }}</template></span>
+                {{ step.title }}
+              </button>
+            </div>
+            <p>草稿保存在本机浏览器。共用设备上请在使用后清空资料并退出。</p>
+          </aside>
         <el-card class="panel form-panel" shadow="never">
           <div class="form-head">
-            <span class="form-badge">{{ currentStep + 1 }}</span>
+
             <div><h2>{{ STEPS[currentStep].title }}</h2></div>
-            <el-button class="save-exit" size="small" text @click="saveAndExit">保存并退出</el-button>
+            <el-button class="save-exit" text @click="reset">清空</el-button>
+            <el-button class="draft-button" plain @click="saveAndExit"><el-icon class="btn-icon"><FolderChecked /></el-icon>保存草稿</el-button>
           </div>
 
+          <el-alert v-if="linked" :closable="false" class="form-alert" type="info" :title="'随访 #'+linked.slice(0,8)+' · 已带入身份和手术资料，请核对并重新填写年龄、本次检查、用药和症状。'"/>
           <el-alert v-if="errors.length" type="error" :closable="false" show-icon class="form-alert">
             <template #title>还有 {{ errors.length }} 项需要处理</template>
             <ul class="error-list"><li v-for="(e, i) in errors" :key="i">{{ e }}</li></ul>
@@ -1138,12 +1312,16 @@ onMounted(() => {
 
           <!-- ================= 第 1 步：基本信息 ================= -->
           <template v-if="currentStep === 0">
-            <el-form label-width="190px" label-position="left" class="form">
+            <el-form label-position="top" class="form basics">
+              <h3>患者资料</h3>
+              <el-form-item label="患者姓名">
+                <el-input v-model="form.patient_name" placeholder="选填，用于报告抬头" class="ctrl-text" />
+              </el-form-item>
               <el-form-item>
                 <template #label><span class="field-label"><span class="req">*</span>年龄</span></template>
                 <div class="field-wrap">
                   <el-input-number v-model="form.age" :min="18" controls-position="right" class="ctrl" />
-                  <p class="field-note">核心必填；仅用于成年患者</p>
+                  <p class="field-note">仅限成年患者</p>
                 </div>
               </el-form-item>
 
@@ -1156,6 +1334,7 @@ onMounted(() => {
                 </div>
               </el-form-item>
 
+              <h3>手术与诊断</h3>
               <el-form-item>
                 <template #label><span class="field-label"><span class="req">*</span>PCI 手术日期</span></template>
                 <div class="field-wrap">
@@ -1198,7 +1377,9 @@ onMounted(() => {
                 <div class="vessel-block">
                   <p class="field-note">勾选干预血管后，填写每条血管的球囊 / 支架数量；填 0 表示未使用。至少一条血管需要填写干预方式。</p>
                   <div v-for="v in VESSELS" :key="v.key" class="vessel-row">
-                    <el-checkbox v-model="form['vessel_' + v.key]" class="vessel-check">{{ v.label }}</el-checkbox>
+                    <p v-if="v.key === 'left_main'" class="vessel-group-label">左主干（单独列出，不纳入单/双/三支计数）</p>
+                    <p v-if="v.key === 'lad'" class="vessel-group-label">LAD / LCX / RCA（最多 {{ vesselLimit || '—' }} 条）</p>
+                    <el-checkbox v-model="form['vessel_' + v.key]" class="vessel-check" @change="onVesselToggle(v)">{{ v.label }}</el-checkbox>
                     <div v-if="form['vessel_' + v.key]" class="vessel-inputs">
                       <span class="vessel-input-label">药物洗脱支架（枚）</span>
                       <el-input-number v-model="form['iv_' + v.key].des" :min="0" :max="20" controls-position="right" class="ctrl-xs" />
@@ -1209,6 +1390,9 @@ onMounted(() => {
                     </div>
                     <p v-if="v.key === 'left_main' && form.vessel_left_main" class="field-note danger-note">左主干病变纳入高缺血风险</p>
                   </div>
+                  <p v-if="form.vessels && branchSelected.length > vesselLimit" class="field-note danger-note">
+                    已勾选 {{ branchSelected.length }} 条 LAD/LCX/RCA，超过「{{ form.vessels }}」上限 {{ vesselLimit }} 条，请取消多余的血管。
+                  </p>
                 </div>
               </el-form-item>
             </el-form>
@@ -1237,8 +1421,8 @@ onMounted(() => {
                   <span class="comorb-label" :title="termTip(item.label)">{{ item.label }}</span>
                   <span v-if="item.hint" class="comorb-hint">{{ item.hint }}</span>
                 </div>
-                <div v-if="form['c_' + item.key] && item.sub" class="comorb-sub">
-                  <div v-for="sub in item.sub" :key="sub.key" class="comorb-sub-row">
+                <div v-if="form['c_' + item.key] && (item.sub || item.dateKey)" class="comorb-sub">
+                  <div v-for="sub in item.sub ?? []" :key="sub.key" class="comorb-sub-row">
                     <span class="comorb-sub-label">{{ sub.label }}</span>
                     <el-select v-if="sub.kind === 'select'" v-model="form['c_' + sub.key]" placeholder="请选择" class="ctrl-sm">
                       <el-option v-for="op in sub.options" :key="op" :label="op" :value="op" />
@@ -1253,6 +1437,29 @@ onMounted(() => {
                       <span class="date-elapsed">{{ elapsedDate(form['c_' + sub.key]) }}</span>
                     </template>
                     <el-input v-else v-model="form['c_' + sub.key]" :placeholder="sub.placeholder || '选填'" class="ctrl-text" />
+                  </div>
+                  <div v-if="item.dateKey" class="comorb-sub-row">
+                    <span class="comorb-sub-label">{{ item.dateLabel || '确诊时间' }}</span>
+                    <el-date-picker v-model="form['c_' + item.dateKey]" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" class="ctrl" />
+                    <span class="date-elapsed">{{ elapsedDate(form['c_' + item.dateKey]) }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="comorb-item">
+                <div class="comorb-head">
+                  <el-switch v-model="form.readmission" />
+                  <span class="comorb-label">PCI 术后是否再住院</span>
+                </div>
+                <div v-if="form.readmission" class="comorb-sub">
+                  <div class="comorb-sub-row">
+                    <span class="comorb-sub-label">住院时间</span>
+                    <el-date-picker v-model="form.readmission_date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" class="ctrl" />
+                    <span class="date-elapsed">{{ elapsedDate(form.readmission_date) }}</span>
+                  </div>
+                  <div class="comorb-sub-row">
+                    <span class="comorb-sub-label">住院原因</span>
+                    <el-input v-model="form.readmission_reason" placeholder="如再发胸痛、心衰加重、消化道出血" class="ctrl-text" />
                   </div>
                 </div>
               </div>
@@ -1294,7 +1501,7 @@ onMounted(() => {
                   </el-button>
                 </div>
                 <div class="exam-body">
-                  <div v-for="f in card.fields" :key="f.key" class="exam-field">
+                  <div v-for="f in visibleExamFields(card)" :key="f.key" class="exam-field">
                     <span class="exam-label" :title="termTip(f.label)">
                       {{ labelMain(f.label) }}<span v-if="labelAbbr(f.label)" class="abbr">{{ labelAbbr(f.label) }}</span>
                     </span>
@@ -1462,6 +1669,7 @@ onMounted(() => {
           </div>
           <p class="hint"><span class="req">*</span> 为核心字段；条件必填仅在对应开关打开后要求，其余按实际可获取情况补充</p>
         </el-card>
+        </div>
       </template>
 
       <!-- ================= 提交核对页 ================= -->
@@ -1469,9 +1677,9 @@ onMounted(() => {
         <el-card class="panel review-panel" shadow="never">
           <div class="result-head">
             <h2>提交核对</h2>
-            <span class="review-note">确认后系统将依据分级诊疗指南生成用药分析与建议</span>
+            <span class="review-note">可选择输出精简版报告，或输出完整详细版报告</span>
           </div>
-          <div class="review-grid">
+          <div class="review-grid" :inert="loading">
             <div v-for="g in summaryGroups" :key="g.step" class="review-item">
               <div class="review-item-head">
                 <span class="review-step">{{ g.step + 1 }}</span>
@@ -1489,10 +1697,20 @@ onMounted(() => {
             class="review-tip"
             title="请核对以上信息，确认无误后开始分析；如有错误请点对应分组的「修改」。"
           />
-          <div class="nav">
-            <el-button size="large" @click="editStep(4)">返回修改</el-button>
-            <el-button type="primary" size="large" :loading="loading" @click="submit">
-              <el-icon class="btn-icon"><Document /></el-icon>确认无误，开始分析
+          <div class="archive-options">
+            <el-checkbox v-model="archiveEnabled" :disabled="loading">
+              {{ linked ? '追加至随访档案 #'+linked.slice(0,8) : '生成报告并建立新患者档案' }}
+            </el-checkbox>
+            <p>{{form.patient_name || '匿名患者'}} · {{form.sex}} · {{form.age}} 岁 · PCI {{form.surgery_date}}</p>
+            <p>勾选后将患者资料和报告保存在本机服务端。已有档案请从患者中心发起随访，避免重复建档。</p>
+          </div>
+          <div class="nav review-actions">
+            <el-button size="large" :disabled="loading" @click="editStep(4)">返回修改</el-button>
+            <el-button size="large" type="primary" plain :loading="loading" @click="submit('concise')">
+              <el-icon class="btn-icon"><Document /></el-icon>输出精简版报告
+            </el-button>
+            <el-button size="large" type="primary" :loading="loading" @click="submit('detailed')">
+              <el-icon class="btn-icon"><Document /></el-icon>输出详细版报告
             </el-button>
           </div>
         </el-card>
@@ -1506,17 +1724,31 @@ onMounted(() => {
         </el-card>
 
         <el-card v-else-if="result" class="panel result-panel" shadow="never">
-          <AnalysisReport v-if="result.report" :report="result.report" />
+          <div v-if="result.archive" class="archived">
+            已归档 · #{{ result.archive.patient.slice(0,8) }}
+            <el-button text type="primary" @click="showPatients(result.archive.patient)">查看随访时间轴 →</el-button>
+          </div>
+          <div v-if="result.report">
+            <ReportOverview :report="result.report" />
+            <ConciseReport v-if="reportMode === 'concise'" :report="result.report" :patient="form" :created="result.archive?.created" :visit-id="result.archive?.visit_id" />
+            <div v-else class="detailed-report">
+              <AnalysisReport :report="result.report" />
+            </div>
+          </div>
           <el-alert v-else title="后端未返回结构化报告，请重启后端后重新分析。" type="error" show-icon :closable="false" />
 
           <div class="result-actions">
-            <el-button @click="printResult"><el-icon class="btn-icon"><Printer /></el-icon>打印</el-button>
-            <el-button @click="exportPdf"><el-icon class="btn-icon"><Download /></el-icon>导出 PDF</el-button>
-            <el-button @click="screen = 'review'">返回核对页</el-button>
+            <el-button v-if="reportMode === 'concise'" @click="reportMode = 'detailed'">查看详细版</el-button>
+            <el-button v-else @click="reportMode = 'concise'">查看精简版</el-button>
+            <el-button @click="printResult">
+              <el-icon class="btn-icon"><Printer /></el-icon>打印 / 导出{{ reportMode === 'concise' ? '精简版' : '详细版' }}报告
+            </el-button>
+            <el-button v-if="!result.archive" @click="screen = 'review'">返回核对页</el-button>
             <el-button type="primary" @click="reset"><el-icon class="btn-icon"><RefreshLeft /></el-icon>重新填写</el-button>
           </div>
         </el-card>
       </template>
+    </template>
     </template>
 
     <OcrDialog v-model="ocrVisible" :card-hint="ocrHint" :current="ocrCurrent" @apply="applyOcr" />

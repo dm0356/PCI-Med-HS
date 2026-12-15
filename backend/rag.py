@@ -4,9 +4,10 @@ PCI 术后用药管理 —— RAG 核心（bge-m3 检索 + DeepSeek 生成）
 供 FastAPI 调用。模型与向量库懒加载：首次问答时才加载 bge-m3（约几十秒），后端启动不卡。
 """
 from pathlib import Path
+import os
 
-from FlagEmbedding import BGEM3FlagModel
-import chromadb
+
+
 from openai import OpenAI
 
 BASE = Path(__file__).parent
@@ -29,7 +30,7 @@ def load_env():
 
 
 ENV = load_env()
-API_KEY = ENV.get("DEEPSEEK_API_KEY", "")
+API_KEY = ENV.get("DEEPSEEK_API_KEY") or os.getenv("DEEPSEEK_API_KEY") or "not-configured"
 
 MODEL_DIR = BASE / "models" / "bge-m3"
 DB_DIR = BASE / "vector_db"
@@ -58,8 +59,10 @@ _collection = None
 def _ensure_loaded():
     global _model, _collection
     if _model is None:
+        from FlagEmbedding import BGEM3FlagModel
         _model = BGEM3FlagModel(str(MODEL_DIR), use_fp16=False, devices="cpu")
     if _collection is None:
+        import chromadb
         _client = chromadb.PersistentClient(path=str(DB_DIR))
         _collection = _client.get_collection(COLLECTION)
 
