@@ -74,8 +74,8 @@ async def basic_auth(request: web.Request, handler):
     except Exception:
         return unauthorized()
     if not (
-        hmac.compare_digest(username, USER)
-        and hmac.compare_digest(password, PASSWORD)
+        hmac.compare_digest(username.encode(), USER.encode())
+        and hmac.compare_digest(password.encode(), PASSWORD.encode())
     ):
         return unauthorized()
     return await handler(request)
@@ -143,12 +143,16 @@ async def on_cleanup(app: web.Application) -> None:
         await session.close()
 
 
-def main() -> None:
+def create_app() -> web.Application:
     app = web.Application(middlewares=[basic_auth], client_max_size=30 * 1024 * 1024)
     app.router.add_route("*", "/{tail:.*}", proxy)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
-    web.run_app(app, host=HOST, port=PORT, access_log=None, print=None)
+    return app
+
+
+def main() -> None:
+    web.run_app(create_app(), host=HOST, port=PORT, access_log=None, print=None)
 
 
 if __name__ == "__main__":

@@ -1,23 +1,20 @@
 @echo off
 setlocal
+chcp 65001 >nul
+set "PYTHONUTF8=1"
 cd /d "%~dp0.."
-
-echo ============================================================
-echo  PCI-MED public access (password protected)
-echo ============================================================
-echo.
-echo  This window starts backend:8000 + auth proxy, then a public HTTPS URL.
-echo  Send the URL, username and password to other computers.
-echo  No same Wi-Fi required.
-echo.
-echo  Close this window to stop the services started here.
-echo.
-
+echo PCI-MED - Password protected remote access
+echo Local ports are selected automatically. Keep this window open.
+set "MODE="
+if /I "%~1"=="--check" set "MODE=-CheckOnly"
+if /I "%~1"=="--pinggy" set "MODE=-Pinggy"
 where pwsh >nul 2>nul
 if %errorlevel%==0 (
-  pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve_tunnel_auth.ps1"
+  pwsh -NoProfile -File "%~dp0serve_tunnel_auth.ps1" %MODE%
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve_tunnel_auth.ps1"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve_tunnel_auth.ps1" %MODE%
 )
-
-pause
+set "RESULT=%ERRORLEVEL%"
+if not "%RESULT%"=="0" echo [ERROR] Startup stopped. See the message above.
+if /I not "%~1"=="--check" pause
+exit /b %RESULT%
