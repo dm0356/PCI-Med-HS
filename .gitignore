@@ -26,3 +26,7 @@ backend/samples/真实病历/
 # 医生账号数据库（本地会话，不入库）
 backend/users.db
 backend/users.db-*
+
+# 患者端安装备份 / 临时安装文件
+.portal-backup/
+.tmp/

@@ -109,6 +109,7 @@ const drugs = computed(()=>{
       <header class="row tools">
         <div><el-button link :icon="ArrowLeft" @click="active=null;visits=[]">患者中心</el-button>
         <h1>{{active.name||'匿名患者'}} <small>#{{active.patient.slice(0,8)}} · {{active.sex}}</small></h1></div>
+        <a :href="'/portal/manage#'+active.patient" target="_blank" rel="noopener" style="color:#00796f;font-weight:600;padding:9px 14px;background:#e2f6f0;border-radius:9px">患者用药与复诊</a>
         <el-button type="primary" :icon="Plus" @click="$emit('follow',active.patient,visits[0].form)">基于最近记录随访</el-button>
       </header>
       <div class="split">

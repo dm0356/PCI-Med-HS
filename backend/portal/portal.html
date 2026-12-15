@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的复诊 · PCI Med</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f6f6;color:#15373d;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:590px;padding:20px 16px 48px;margin:auto}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}nav{font-size:20px;font-weight:700}header{margin-bottom:20px}article,section,form{background:white;border-radius:20px;padding:21px;margin:14px 0;box-shadow:0 5px 24px #15373d08}h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:19px;margin-bottom:10px}small,.sub{color:#526d72;font-size:14px}button,a,input,textarea{font:inherit;border-radius:11px}button,a{cursor:pointer;border:none;background:#00786d;color:white;padding:11px 14px;text-decoration:none;text-align:center;font-weight:600}button:disabled{opacity:.55}a,.light{background:#e3f3ef;color:#05665d}input,textarea{width:100%;border:1px solid #c7d9d9;padding:12px;display:block;background:#fbfdfd;color:inherit;margin:7px 0 16px;resize:vertical}form button{width:100%}label{font-size:15px;font-weight:600}#signin{margin-top:48px;padding:28px}#signin p{margin:5px 0 25px}#visit{background:linear-gradient(125deg,#084343,#008276);color:white}#visit b{font-size:clamp(24px,6vw,32px);display:block;margin:10px 0}#badge{background:#ffffff25;padding:3px 12px;border-radius:30px;font-size:14px}#visit .row:last-child{margin-top:20px;flex-wrap:wrap}#visit button,#visit a{background:white;color:#006359;font-size:15px;flex:1;white-space:nowrap}#visit a{background:#ffffff20;color:white;border:1px solid #ffffff80}#meds p{padding:12px 0;border-top:1px solid #e1eceb;display:flex;gap:12px;align-items:baseline;font-size:17px}#meds p:before{content:'';background:#1b9987;flex:none;width:9px;height:9px;border-radius:50%}#notes,#cred{white-space:pre-wrap}#cred,#msg{padding:12px;background:#fff2d8;color:#714913;border-radius:10px;margin:10px 0}#msg:empty,#cred:empty,[hidden]{display:none!important}p,div{overflow-wrap:anywhere}.danger{color:#a03535;background:#ffeaea}footer{font-size:14px;text-align:center;color:#557276}#out{padding:6px 13px}#manage button{margin-top:10px}
+</style>
+<main>
+<header><nav><svg width="36" height="36" viewBox="0 0 44 44"><rect width="44" height="44" rx="13" fill="#007c74"/><path d="M7 21H15L19 11L24 33L29 18L31 21H37" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>PCI Med</nav><button class="light" id="out" hidden>退出</button></header>
+<div id="msg" role="status"></div>
+<form id="signin" hidden>
+<h1>患者登录</h1><p class="sub">使用管理医生发给您的账号和登录码</p>
+<label>患者账号<input name="account" required autocomplete="username" placeholder="请输入患者账号"></label>
+<label>登录码<input name="password" type="password" required autocomplete="current-password" placeholder="请输入登录码"></label>
+<button>查看我的复诊计划</button>
+</form>
+<div id="view" hidden>
+<div class="row"><h1>我的复诊</h1><span id="doc"></span></div>
+<section id="visit"><div class="row">下次复诊 · 北京时间<span id="badge"></span></div>
+<b id="date"></b><p id="time"></p>
+<div class="row"><button id="push" hidden>开启复诊提醒</button><a download="followup.ics" id="cal">添加到日历</a></div></section>
+<p id="hint" class="sub"></p>
+<article><h2>我的用药</h2><div id="meds"></div></article>
+<article><h2>注意事项</h2><p id="notes"></p></article>
+<footer id="updated"></footer></div>
+<form id="manage" hidden>
+<h1>发布患者计划</h1><p id="who"></p><p class="sub">请核对患者身份。只发布您确认过的内容，更新后将替换患者看到的原计划。</p>
+<div id="cred"></div>
+<label>复诊时间（北京时间）<input type="datetime-local" name="due" required></label>
+<label>当前用药 · 每行一种<textarea name="meds" rows="5" maxlength="2500" placeholder="药名、单次剂量、频次、服用时间及疗程" required></textarea></label>
+<label>注意事项<textarea name="notes" rows="3" maxlength="2500" placeholder="复诊地点、需带资料等"></textarea></label>
+<button>确认并发布</button>
+<div id="controls" class="row" hidden><button type="button" class="light" id="reset">重置登录码</button><button type="button" class="danger" id="revoke">撤回并停用</button></div>
+</form>
+<footer><a href="/" id="back">返回医生工作台</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), msg=s=>$('msg').textContent=s
+const manage=location.pathname.endsWith('/manage'), pid=location.hash.slice(1)
+let version=null, logged=false, blob, reg, key, busy=false
+async function req(path,data){
+ const r=await fetch('/portal/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','X-Portal':'1'},body:data?JSON.stringify(data):undefined,cache:'no-store'})
+ const d=await r.json()
+ if(!r.ok) throw Object.assign(Error(d.detail||'请求未完成'),{status:r.status})
+ return d
+}
+const guard=fn=>async e=>{e?.preventDefault();if(busy)return;busy=true;msg('');try{await fn()}catch(err){msg(err.message)}finally{busy=false}}
+async function editor(){
+ if(!/^[a-f0-9]{32}$/.test(pid))throw Error('请从患者中心打开此页')
+ const {info,plan}=await req('plan/'+pid)
+ $('who').textContent=[info.name||'匿名患者',info.sex,info.age+' 岁','#'+pid.slice(0,8)].join(' · ')
+ $('manage').hidden=false
+ version=plan.updated||null
+ for(let k of ['due','meds','notes'])$('manage').elements[k].value=plan[k]||''
+ $('controls').hidden=!version
+ $('cred').textContent=version?'患者账号 '+plan.account+' · 已发布。登录码遗失可重置。':'首次发布将生成患者账号和登录码。'
+}
+async function save(action){
+ if(!confirm(({publish:'已核对患者、用药和复诊时间，确认发布？',reset:'旧登录码、会话及推送订阅将失效，确认重置？',revoke:'撤回计划并停用患者账号？医生档案仍保留。'})[action]))return
+ const d=await req('plan/'+pid,{...Object.fromEntries(new FormData($('manage'))),action,version})
+ if(d.revoked){await editor();msg('已撤回');return}
+ version=d.updated;$('controls').hidden=false
+ $('cred').textContent='患者入口 '+location.origin+'/portal/\n患者账号 '+d.account+(d.password?'\n登录码 '+d.password+'\n仅本次显示，请单独交给患者。':'\n已更新，原登录码继续有效。')
+ window.scrollTo(0,0)
+}
+$('manage').onsubmit=guard(()=>save('publish'))
+for(let k of ['reset','revoke'])$(k).onclick=guard(()=>save(k))
+function calendar(d){
+ const date=new Date(d.due+':00+08:00'), fmt=n=>new Date(n).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PCI Med//Followup//CN','BEGIN:VEVENT','UID:'+Date.parse(d.updated)+'@pci.local','DTSTAMP:'+fmt(Date.now()),'DTSTART:'+fmt(date),'DTEND:'+fmt(+date+1800000),'SUMMARY:复诊提醒']
+ for(let t of ['-P1D','-PT1H'])lines.push('BEGIN:VALARM','TRIGGER:'+t,'ACTION:DISPLAY','DESCRIPTION:复诊提醒','END:VALARM')
+ lines.push('END:VEVENT','END:VCALENDAR','')
+ if(blob)URL.revokeObjectURL(blob)
+ blob=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}))
+ $('cal').href=blob
+}
+function lock(){
+ logged=false;$('view').hidden=$('out').hidden=true;$('signin').hidden=false
+ for(let k of ['meds','notes','doc','date','time','updated'])$(k).textContent=''
+ if(blob)URL.revokeObjectURL(blob)
+}
+async function show(){
+ let d
+ try{d=await req('me')}catch(e){lock();if(e.status!==401)throw e;return}
+ logged=true;$('signin').hidden=true;$('view').hidden=$('out').hidden=false
+ $('doc').textContent='管理医生 · '+d.doctor
+ const left=Date.parse(d.due+':00+08:00')-Date.parse(d.now)
+ $('badge').textContent=left<=0?'时间已到':left<=3600000?'即将复诊':left<=86400000?'24 小时内':'还有 '+Math.ceil(left/86400000)+' 天'
+ $('date').textContent=d.due.slice(0,10).replace('-',' 年 ').replace('-',' 月 ')+' 日'
+ $('time').textContent=d.due.slice(11)+'　星期'+'日一二三四五六'[new Date(d.due.slice(0,10)).getUTCDay()]
+ $('meds').replaceChildren(...d.meds.split('\n').filter(x=>x.trim()).map(x=>{let p=document.createElement('p');p.textContent=x;return p}))
+ $('notes').textContent=d.notes||'医生暂无补充说明'
+ $('updated').textContent='医生更新于 '+d.updated.slice(0,16).replace('T',' ')
+ $('cal').hidden=left<=0;calendar(d)
+ $('push').hidden=true
+ $('hint').textContent=left<=0?'请联系管理医生确认下一次安排。':'日历设置提前 1 天和 1 小时提醒。改期后请删除旧日程并重新导入。'
+ if(left>0 && d.push && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window){
+  key=d.push
+  try{
+   await navigator.serviceWorker.register('/portal/sw.js')
+   reg=await navigator.serviceWorker.ready
+   const s=await reg.pushManager.getSubscription()
+   const on=s&&(await req('device',{endpoint:s.endpoint,status:true})).enabled
+   $('push').hidden=false;$('push').dataset.on=on?'1':'0'
+   $('push').textContent=on?'关闭网页提醒':'开启网页提醒'
+   if(on)$('hint').textContent='本设备已开启网页提醒，退出后仍可接收。请勿在共用设备上开启。'
+  }catch{msg('网页提醒暂不可用，请添加到日历。')}
+ }
+}
+$('push').onclick=guard(async()=>{
+ const existing=await reg.pushManager.getSubscription()
+ if($('push').dataset.on==='1'&&existing){
+  await req('device',{endpoint:existing.endpoint,remove:true});await existing.unsubscribe()
+ }else{
+  const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'=')),c=>c.charCodeAt(0))
+  const sub=existing||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+  await req('device',sub.toJSON())
+ }
+ await show()
+})
+$('signin').onsubmit=guard(async()=>{await req('login',Object.fromEntries(new FormData($('signin'))));$('signin').reset();await show()})
+$('out').onclick=guard(async()=>{await req('logout',{});lock()})
+if(manage)guard(editor)()
+else{
+ guard(show)()
+ setInterval(()=>{if(logged&&!document.hidden)guard(show)()},60000)
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&logged)guard(show)()})
+}
+</script></html>

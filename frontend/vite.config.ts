@@ -12,6 +12,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       // 前端里 fetch('/api/...') 会走这里，转发到后端 8000，避免跨域
+      '/portal': { target: 'http://127.0.0.1:8000', changeOrigin: true },
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
