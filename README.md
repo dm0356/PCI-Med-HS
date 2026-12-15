@@ -7,7 +7,7 @@ PCI术后长期用药管理 AI RAG 系统
 - 首次运行：把 `backend\.env.example` 复制为 `backend\.env`，填入 DeepSeek / DashScope 密钥；不填也能启动和做规则分析，但 AI 问答、OCR 不可用
 - 本机开发：后端 `uvicorn api:app --reload`（8000），前端 `npm run dev`（5173），打开 http://127.0.0.1:5173
 - 局域网/其他电脑访问：双击 `scripts\serve_lan.bat`，或看 [docs/局域网访问.md](docs/局域网访问.md)
-- **不同 Wi-Fi / 异地电脑**：双击 `scripts\serve_tunnel_auth.bat`，会生成带用户名密码的公网 HTTPS 地址（Cloudflare/Pinggy 出站隧道，无需开端口）
+- **不同 Wi-Fi / 异地电脑**：双击 `scripts\serve_tunnel_auth.bat`，会生成带用户名密码的公网 HTTPS 地址（Cloudflare/Pinggy/localhost.run 出站隧道，无需开端口）
 - 防火墙改不了 / 没有管理员权限：双击 `scripts\serve_tunnel.bat`（Pinggy 出站隧道，公网地址，注意数据安全）
 - 前端构建后，FastAPI 会直接托管 `frontend/dist`，只开 8000 一个端口
 
