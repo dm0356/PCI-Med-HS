@@ -57,9 +57,13 @@ class RecordsTest(unittest.TestCase):
         data["age"]=data["_archive"]["form"]["age"]=63
         self.assertEqual(self.a.post("/api/analyze",json=data).status_code,409)
         self.a.post("/api/analyze",json=assessment(pid,1.7)).raise_for_status()
-        self.assertEqual(self.a.get("/api/patients").json()[0]["total"],2)
+        patient = self.a.get("/api/patients").json()[0]
+        self.assertEqual(patient["total"],2)
+        self.assertEqual(patient["diagnosis"], "不稳定型心绞痛")
+        self.assertNotIn("snapshot", patient)
         resp=self.a.get("/api/patients/"+pid)
         self.assertEqual(resp.headers["cache-control"],"no-store")
         rows=resp.json()
+        self.assertEqual(patient["risk_level"], rows[0]["report"]["summary"]["risk_level"])
         self.assertEqual([v["form"]["current_ldl"] for v in rows],[1.7,2.4])
         self.assertEqual(rows[1]["report"],first["report"])

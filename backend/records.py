@@ -75,7 +75,10 @@ def archive(owner, options, payload, result):
 @router.get("")
 def patients(request: Request):
     with _db() as db:
-        rows = db.execute("""SELECT patient, name, sex, age, surgery, risk, created, total
+        rows = db.execute("""SELECT patient, name, sex, age, surgery, risk, created, total,
+            COALESCE(NULLIF(json_extract(snapshot, '$.form.diagnosis'), ''),
+                     json_extract(snapshot, '$.report.summary.diagnosis')) AS diagnosis,
+            json_extract(snapshot, '$.report.summary.risk_level') AS risk_level
             FROM pci_visits JOIN (SELECT MAX(seq) AS latest, COUNT(*) AS total FROM pci_visits
             WHERE owner=? GROUP BY patient) ON seq=latest ORDER BY seq DESC""", (request.state.user["id"],))
         return [dict(row) for row in rows]

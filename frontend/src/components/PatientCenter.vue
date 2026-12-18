@@ -100,8 +100,9 @@ const drugs = computed(()=>{
           <span class="avatar">{{r.name?.slice(0,1)||'匿'}}</span>
           <div><b>{{r.name||'匿名患者'}}</b>　{{r.sex}} · {{r.age}} 岁<small>#{{r.patient.slice(0,8)}}</small></div>
           <div><small>PCI 日期</small>{{r.surgery}}</div>
+          <div class="diagnosis"><small>出院诊断</small>{{r.diagnosis || '未记录'}}</div>
           <div><small>最近归档 · {{r.total}} 次</small>{{stamp(r.created)}}</div>
-          <div><small>综合风险</small>{{r.risk}}</div><b>查看 ›</b>
+          <div><small>综合风险</small><span class="risk" :data-risk="r.risk_level || ({红:'red',橙:'orange',绿:'green'} as Record<string,string>)[r.risk?.[0]]">{{r.risk}}</span></div><b>查看 ›</b>
         </button>
       </div>
     </template>
@@ -168,7 +169,11 @@ small,p{color:var(--text-3);font-size:13px;line-height:1.7;font-weight:400}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .paper{background:white;border:1px solid var(--border);border-radius:16px;padding:22px;margin-bottom:16px}
 button.patient,aside button{font:inherit;cursor:pointer;text-align:left;width:100%;border:none;background:white;color:inherit;padding:18px 8px}
-button.patient{display:grid;grid-template-columns:42px 1.4fr 1fr 1.4fr 1fr auto;align-items:center;gap:12px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+button.patient{display:grid;grid-template-columns:42px 1.25fr 1fr 1.4fr 1.4fr 1.3fr auto;align-items:center;gap:12px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.risk{display:inline-block;padding:4px 9px;border-radius:10px;font-size:13px;font-weight:600;line-height:1.5;background:#edf1f5;color:#384858}
+.risk[data-risk="orange"]{background:linear-gradient(115deg,#ffb44e,#ff922b);color:#482000}
+.risk[data-risk="red"]{background:#bd2535;color:white}
+.risk[data-risk="green"]{background:#147849;color:white}
 .patient small,aside small{display:block}
 .avatar{border-radius:50%;background:#ddf4ef;color:#00796f;font-weight:bold;padding:12px;text-align:center}
 .split{display:grid;grid-template-columns:226px minmax(0,1fr);gap:20px;align-items:start}
@@ -181,6 +186,6 @@ aside button[aria-pressed=true],aside button:hover,.patient:hover{background:#ed
 .metric svg{display:block;width:100%;height:62px;margin-bottom:8px}
 table{width:100%;text-align:left;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere}
 td,th{padding:12px 5px;border-bottom:1px solid var(--border)}
-@media(max-width:840px){.split{display:block}aside.paper{display:flex;align-items:center;gap:8px;white-space:nowrap}aside button{margin:0}.paper{padding:14px}button.patient{grid-template-columns:42px 1fr auto}.patient div:nth-of-type(3){grid-column:2}.patient>b{display:none}table{font-size:12px}}
+@media(max-width:840px){.split{display:block}aside.paper{display:flex;align-items:center;gap:8px;white-space:nowrap}aside button{margin:0}.paper{padding:14px}button.patient{grid-template-columns:42px 1fr minmax(0,auto);padding-inline:0;gap:10px}.patient .diagnosis{grid-column:2/-1}.patient .diagnosis+div{grid-column:1/3}.patient>b{display:none}table{font-size:12px}}
 @media print{.tools{display:none!important}.split{display:block}.paper{border:none;padding:0}}
 </style>
