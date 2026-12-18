@@ -1,9 +1,17 @@
-# Python
-vector_db/
-chunks/
+# 本地数据/模型/指南原文（体积大，不入库；运行前自行准备）
 models/
+vector_db/
+vector_db_old/
+chunks/
+chunks_old/
+text/
 一级指南/
 二级指南/
+
+# 临时/工具目录
+.workbuddy/
+.tmp/
+.portal-backup/
 
 # Python
 venv/
@@ -26,7 +34,3 @@ backend/samples/真实病历/
 # 医生账号数据库（本地会话，不入库）
 backend/users.db
 backend/users.db-*
-
-# 患者端安装备份 / 临时安装文件
-.portal-backup/
-.tmp/
