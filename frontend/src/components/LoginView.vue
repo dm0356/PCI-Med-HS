@@ -111,7 +111,7 @@ async function submit(): Promise<void> {
           {{ mode === 'login' ? '注册医生账号' : '返回登录' }}
         </button>
       </p>
-    <a href="/portal/" style="display:block;text-align:center;margin-top:20px;color:#00796f;font-weight:600">患者登录 →</a>
+    <a href="/portal/" class="patient-link">患者登录 →</a>
     </section>
   </div>
 </template>

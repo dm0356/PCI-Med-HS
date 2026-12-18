@@ -24,6 +24,17 @@ def init():
         CREATE TABLE IF NOT EXISTS portal_settings(key TEXT PRIMARY KEY,value TEXT);
         """)
 
+        # Upgrade existing installations without touching prior plans.
+        db.execute("BEGIN IMMEDIATE")
+        for table, fields in {
+            "portal_plan": {"hospital":"TEXT", "clinic":"TEXT", "clinician":"TEXT", "completed":"TEXT"},
+            "portal_device": {"details":"INTEGER DEFAULT 0"}
+        }.items():
+            existing={row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+            for column, kind in fields.items():
+                if column not in existing:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
 @asynccontextmanager
 async def lifespan(app):
     init()
@@ -88,7 +99,7 @@ def worker():
 def plan(patient:str,request:Request):
     with _db() as db:
         u,info=doctor(request,patient,db)
-        p=db.execute('SELECT account,due,meds,notes,updated FROM portal_plan WHERE owner=? AND patient=?',
+        p=db.execute('SELECT account,due,meds,notes,updated,hospital,clinic,clinician,completed FROM portal_plan WHERE owner=? AND patient=?',
                      (u['id'],patient)).fetchone()
         return JSONResponse(dict(info=info,plan=dict(p) if p else {}),headers={'Cache-Control':'no-store'})
 
@@ -113,6 +124,12 @@ def publish(patient:str,request:Request,data:dict):
                     raise ValueError
             except (ValueError,TypeError):
                 fail('请填写未来的复诊时间（北京时间）')
+            location=[]
+            for field in ('hospital','clinic','clinician'):
+                value=data.get(field,'')
+                if not isinstance(value,str) or len(value)>60 or not value.strip() or not value.isprintable():
+                    fail('请填写医院、门诊地点和接诊医生，每项不超过 60 个字')
+                location.append(value.strip())
             meds,notes=data.get('meds'),data.get('notes')
             if not all(isinstance(x,str) and len(x)<=2500 for x in [meds,notes]) or not meds.strip():
                 fail('请完整填写并核对用药信息')
@@ -122,8 +139,12 @@ def publish(patient:str,request:Request,data:dict):
                 db.execute('INSERT INTO portal_plan(owner,patient,account,secret) VALUES(?,?,?,?)',(*key,account,digest(password)))
             else:
                 account=old['account']
-            db.execute('UPDATE portal_plan SET due=?,meds=?,notes=?,updated=? WHERE owner=? AND patient=?',
-                       (due,meds.strip(),notes.strip(),updated,*key))
+            if old and old['due']!=due:
+                db.execute('UPDATE portal_device SET sent=NULL,retry=0 WHERE account=?',(account,))
+            db.execute('''UPDATE portal_plan SET hospital=?,clinic=?,clinician=?,
+                       completed=CASE WHEN due=? THEN completed ELSE NULL END,
+                       due=?,meds=?,notes=?,updated=? WHERE owner=? AND patient=?''',
+                       (*location,due,due,meds.strip(),notes.strip(),updated,*key))
         elif old and action in ('reset','revoke'):
             account=old['account']
             db.execute('DELETE FROM portal_device WHERE account=?',(account,))
@@ -165,10 +186,26 @@ def logout(request:Request):
 def me(request:Request):
     with _db() as db:
         p=mine(request,db)
-        body={k:p[k] for k in ('doctor','due','meds','notes','updated')}
+        body={k:p[k] for k in ('doctor','due','meds','notes','updated','hospital','clinic','clinician','completed')}
         body['push']=notify.public_key(db)
         body['now']=datetime.now(TZ).isoformat()
     return JSONResponse(body,headers={'Cache-Control':'no-store'})
+
+@router.post('/attendance')
+def attendance(request:Request,data:dict):
+    check(request)
+    with _db() as db:
+        db.execute('BEGIN IMMEDIATE')
+        p=mine(request,db)
+        if data.get('updated')!=p['updated'] or type(data.get('done')) is not bool:
+            fail('复诊安排已有变动，请刷新页面',409)
+        now=datetime.now(TZ)
+        if (datetime.fromisoformat(p['due']).date()-now.date()).days>7:
+            fail('复诊前一周起可确认')
+        db.execute('UPDATE portal_plan SET completed=? WHERE account=?',
+                   (now.isoformat() if data['done'] else None,p['account']))
+    return {'ok':True}
+
 
 @router.post('/device')
 def device(request:Request,data:dict):
@@ -190,5 +227,5 @@ def device(request:Request,data:dict):
             if not notify.public_key(db):
                 fail('服务端尚未配置推送')
             sub=json.dumps(dict(endpoint=ep,keys={k:keys[k] for k in ('auth','p256dh')}))
-            db.execute('INSERT OR REPLACE INTO portal_device(endpoint,account,subscription) VALUES(?,?,?)',(ep,p['account'],sub))
+            db.execute('INSERT OR REPLACE INTO portal_device(endpoint,account,subscription,details) VALUES(?,?,?,?)',(ep,p['account'],sub,int(data.get('details') is True)))
     return {'ok':True}
