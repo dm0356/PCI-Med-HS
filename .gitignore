@@ -12,6 +12,16 @@ text/
 .workbuddy/
 .tmp/
 .portal-backup/
+.tmp*/
+output/
+国赛材料/
+
+# 内部材料（不随公开仓库分发）
+需要修改.docx
+PCI术后用药管理AI智能体-作品介绍文档.docx
+PCI术后用药管理AI智能体-架构与流程PPT.pptx
+docs/项目建议书_PCI-CI-AKI.md
+docs/项目建议书_PCI-CI-AKI.docx
 
 # Python
 venv/

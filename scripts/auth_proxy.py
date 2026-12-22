@@ -10,7 +10,7 @@
     浏览器第一次打开会弹用户名/密码框，之后同源请求会自动带上。
 
 启动：
-    cd C:\\Users\\user\\pci-med
+    cd C:\\path\\to\\pci-med
     $env:TUNNEL_USER="doctor"
     $env:TUNNEL_PASSWORD="换成你自己的密码"
     backend\\venv\\Scripts\\python.exe scripts\\auth_proxy.py
